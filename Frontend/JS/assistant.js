@@ -10,17 +10,17 @@ document.addEventListener("DOMContentLoaded", () => {
     {
       keywords: ["pdf", "scan", "incarc", "upload"],
       answer:
-        "În Dashboard → «Încărcare PDF scanat», alegi testul și tragi fișierul PDF cu lucrările scanate. Interfața trimite fișierul către backend-ul colegului tău (POST /api/upload-pdf) pentru procesarea OMR.",
+        "În Dashboard → «Încărcare PDF scanat», alegi testul și tragi fișierul PDF cu lucrările scanate. Fișierul ajunge la worker-ul OMR, care identifică fiecare foaie după codul QR și o corectează automat; progresul apare sub formular.",
     },
     {
       keywords: ["incredere", "coada", "verificare", "bula", "dubla"],
       answer:
-        "Bulele cu scor sub 85% sau bulele duble apar automat în «Coadă verificare», cu vizualizarea gradului de umplere și butoane de confirmare cu 1 click.",
+        "Răspunsurile incerte (încredere scăzută, bule duble, marcaje în afara bulei) apar în «Coadă verificare», cu imaginea întrebării de pe foaie și butoane de confirmare cu 1 click.",
     },
     {
       keywords: ["csv", "export", "catalog", "note"],
       answer:
-        "În «Note & Export CSV» poți filtra studenții după nume, grupă sau cod QR și poți descărca direct fișierul CSV (generat client-side cu Blob în prototip, gata de legat la backend).",
+        "În «Note & Export CSV» poți filtra studenții după nume, grupă sau cod QR și poți descărca direct fișierul CSV (generat de server, cu diacritice corecte în Excel).",
     },
     {
       keywords: ["contestat", "student", "nota"],

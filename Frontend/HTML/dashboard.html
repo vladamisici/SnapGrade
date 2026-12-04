@@ -19,7 +19,7 @@
       <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
         <a href="dashboard.html" class="active">Dashboard &amp; Upload PDF</a>
         <a href="review_queue.html">
-          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count" style="display:none;">0</span>
         </a>
         <a href="grades.html">Note &amp; Export CSV</a>
         <a href="student_portal.html">Portal Student</a>
@@ -34,83 +34,100 @@
       <section class="page-header">
         <div>
           <h1>Panou Profesor — Evaluare OMR</h1>
-          <p class="page-subtitle">Încarcă PDF-ul scanat al sesiunii, gestionează baremele și monitorizează coada de verificare.</p>
+          <p class="page-subtitle" id="welcome-text">Încarcă PDF-ul scanat al sesiunii, gestionează baremele și monitorizează coada de verificare.</p>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <a href="review_queue.html" class="btn btn-gold">Coadă verificare (<span id="cta-review-count">3</span>)</a>
-          <button type="button" id="reset-demo-btn" class="btn btn-outline">Resetează datele demo</button>
+          <a href="review_queue.html" class="btn btn-gold">Coadă verificare (<span id="cta-review-count">0</span>)</a>
         </div>
       </section>
 
       <section class="kpi-grid" aria-label="Indicatori cheie">
         <article class="kpi-card">
           <div class="kpi-label">Teste configurate</div>
-          <div class="kpi-value mono" id="kpi-quizzes">2</div>
+          <div class="kpi-value mono" id="kpi-quizzes">—</div>
           <div class="kpi-note">Cu bareme grilă și variante A/B</div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">Lucrări procesate</div>
-          <div class="kpi-value mono" id="kpi-submissions">5</div>
-          <div class="kpi-note" id="kpi-rejected-note">1 respinsă cu motiv explicit</div>
+          <div class="kpi-value mono" id="kpi-submissions">—</div>
+          <div class="kpi-note" id="kpi-rejected-note"></div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">În coada de verificare</div>
-          <div class="kpi-value mono" style="color:var(--warn-text);" id="kpi-pending">3</div>
-          <div class="kpi-note">Scor de încredere &lt; 85% sau bule duble</div>
+          <div class="kpi-value mono" style="color:var(--warn-text);" id="kpi-pending">—</div>
+          <div class="kpi-note" id="kpi-appeals-note">Lucrări cu răspunsuri incerte</div>
         </article>
         <article class="kpi-card">
           <div class="kpi-label">Media generală (1–10)</div>
-          <div class="kpi-value mono" style="color:var(--ok-text);" id="kpi-avg">8.43</div>
-          <div class="kpi-note" id="kpi-pass-note">Promovabilitate: 100%</div>
+          <div class="kpi-value mono" style="color:var(--ok-text);" id="kpi-avg">—</div>
+          <div class="kpi-note" id="kpi-pass-note"></div>
         </article>
       </section>
 
       <div class="grid-2">
         <section class="card">
-          <h2 class="card-title">1. Încărcare PDF scanat în masă (OMR)</h2>
-          <p class="card-desc">
-            Selectează testul și trage un fișier PDF cu foile scanate. În acest prototip frontend, rezultatul OMR este simulat local în browser (gata de conectat la <code>POST /api/upload-pdf</code>).
-          </p>
+          <h2 class="card-title">1. Curs și studenți</h2>
+          <p class="card-desc">Creează cursul, apoi importă lista de studenți (CSV cu coloanele <code>email,nume</code>). Fiecare student primește foaia lui, cu cod QR.</p>
 
-          <form id="upload-pdf-form">
-            <div class="form-group">
-              <label for="quiz-select">Test și barem asociat</label>
-              <select id="quiz-select" required></select>
-            </div>
-
-            <div class="form-group">
-              <div id="pdf-dropzone" class="dropzone" tabindex="0">
-                <div class="dropzone-icon">📄</div>
-                <p><strong>Trage fișierul PDF aici</strong> sau apasă pentru a alege un fișier</p>
-                <p style="font-size:.82rem;color:var(--text-muted);margin-top:4px;">
-                  Acceptă PDF multi-pagină cu foi cod QR (test · variantă · student)
-                </p>
-                <div id="selected-file-label" class="dropzone-file"></div>
-                <input type="file" id="pdf-file-input" accept=".pdf" class="sr-only">
+          <form id="create-course-form">
+            <div class="two-col">
+              <div class="form-group">
+                <label for="course-name">Nume curs</label>
+                <input type="text" id="course-name" placeholder="ex: Tehnologii Web (ID, Anul III)" required>
+              </div>
+              <div class="form-group">
+                <label for="course-code">Cod (opțional)</label>
+                <input type="text" id="course-code" placeholder="ex: TW">
               </div>
             </div>
-
-            <button type="submit" class="btn btn-primary" style="width:100%;">Rulează evaluarea OMR (Demo UI)</button>
-            <div id="upload-alert" class="alert-box" role="alert"></div>
+            <button type="submit" class="btn btn-outline" style="width:100%;">Creează cursul</button>
           </form>
+
+          <form id="import-students-form" style="margin-top:18px;">
+            <div class="form-group">
+              <label for="course-select">Curs</label>
+              <select id="course-select"></select>
+            </div>
+            <div class="form-group">
+              <label for="students-file">Listă studenți (CSV)</label>
+              <input type="file" id="students-file" accept=".csv,text/csv" required>
+            </div>
+            <button type="submit" class="btn btn-outline" style="width:100%;">Importă studenții</button>
+          </form>
+          <div id="course-alert" class="alert-box" role="alert"></div>
         </section>
 
         <section class="card">
           <h2 class="card-title">2. Creează test și barem grilă</h2>
-          <p class="card-desc">Definește rapid un test nou și salvează baremul corect în starea locală a aplicației.</p>
+          <p class="card-desc">Baremul are câte o literă pe întrebare. Numărul de întrebări este lungimea baremului. Varianta B este opțională.</p>
 
           <form id="create-quiz-form">
             <div class="form-group">
               <label for="quiz-title">Titlu test</label>
               <input type="text" id="quiz-title" placeholder="ex: Tehnologii Web — Colocviu Final" required>
             </div>
-            <div class="form-group">
-              <label for="quiz-course">Curs / Grupă</label>
-              <input type="text" id="quiz-course" placeholder="ex: Tehnologii Web (ID, Anul III)" required>
+            <div class="two-col">
+              <div class="form-group">
+                <label for="quiz-course">Curs</label>
+                <select id="quiz-course" required></select>
+              </div>
+              <div class="form-group">
+                <label for="quiz-options">Variante de răspuns pe întrebare</label>
+                <select id="quiz-options">
+                  <option value="3">3 (A–C)</option>
+                  <option value="4" selected>4 (A–D)</option>
+                  <option value="5">5 (A–E)</option>
+                  <option value="6">6 (A–F)</option>
+                </select>
+              </div>
             </div>
             <div class="form-group">
-              <label for="quiz-key">Barem corect (separate prin virgulă: A, B, C, D)</label>
-              <input type="text" id="quiz-key" class="mono" value="A,C,B,D,A,B,C,D" required>
+              <label for="quiz-key">Barem varianta A (separate prin virgulă)</label>
+              <input type="text" id="quiz-key" class="mono" value="A,C,B,D,A,B,C,D,A,C" required>
+            </div>
+            <div class="form-group">
+              <label for="quiz-key-b">Barem varianta B (opțional)</label>
+              <input type="text" id="quiz-key-b" class="mono" placeholder="ex: D,B,A,C,...">
             </div>
             <button type="submit" class="btn btn-outline" style="width:100%;">Salvează test și barem</button>
             <div id="quiz-alert" class="alert-box" role="alert"></div>
@@ -119,16 +136,69 @@
       </div>
 
       <section class="card">
+        <h2 class="card-title">3. Testele mele și foile de răspuns</h2>
+        <p class="card-desc">Generează câte o foaie pentru fiecare student al cursului (variantele alternează), apoi descarcă PDF-ul de tipărit.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Test</th>
+                <th>Curs</th>
+                <th>Întrebări</th>
+                <th>Variante</th>
+                <th>Studenți</th>
+                <th>Foi</th>
+                <th>Corectate</th>
+                <th>Media</th>
+                <th>Acțiuni</th>
+              </tr>
+            </thead>
+            <tbody id="quizzes-tbody"></tbody>
+          </table>
+        </div>
+        <div id="sheets-alert" class="alert-box" role="alert"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">4. Încărcare PDF scanat în masă (OMR)</h2>
+        <p class="card-desc">Selectează testul și trage PDF-ul de la scaner. Fiecare pagină este identificată după codul QR și corectată automat; răspunsurile incerte ajung în coada de verificare.</p>
+
+        <form id="upload-pdf-form">
+          <div class="form-group">
+            <label for="quiz-select">Test și barem asociat</label>
+            <select id="quiz-select" required></select>
+          </div>
+
+          <div class="form-group">
+            <div id="pdf-dropzone" class="dropzone" tabindex="0">
+              <div class="dropzone-icon">📄</div>
+              <p><strong>Trage fișierul PDF aici</strong> sau apasă pentru a alege un fișier</p>
+              <p style="font-size:.82rem;color:var(--text-muted);margin-top:4px;">
+                Acceptă PDF multi-pagină cu foi cod QR (test · variantă · student)
+              </p>
+              <div id="selected-file-label" class="dropzone-file"></div>
+              <input type="file" id="pdf-file-input" accept=".pdf" class="sr-only">
+            </div>
+          </div>
+
+          <button type="submit" id="upload-btn" class="btn btn-primary" style="width:100%;">Rulează evaluarea OMR</button>
+          <div id="upload-alert" class="alert-box" role="alert"></div>
+        </form>
+      </section>
+
+      <section class="card">
         <h2 class="card-title">Istoric job-uri OMR procesate recent</h2>
-        <p class="card-desc">Monitorizarea loturilor PDF trimise către worker-ul OMR.</p>
+        <p class="card-desc">Loturile PDF trimise către worker-ul OMR și rezultatul fiecăruia.</p>
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Job ID</th>
                 <th>Fișier PDF</th>
+                <th>Stare</th>
                 <th>Foi procesate</th>
                 <th>Trimise la verificare</th>
+                <th>Respinse</th>
                 <th>Data</th>
               </tr>
             </thead>
@@ -145,7 +215,7 @@
       <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
     </div>
   </footer>
-  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/api.js"></script>
   <script src="../JS/ui.js"></script>
 </body>
 </html>

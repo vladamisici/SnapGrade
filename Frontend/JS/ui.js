@@ -1,22 +1,26 @@
 /**
  * SnapGrade Frontend UI Controller
- * Gestioneaza randarea dinamica in paginile HTML5:
+ * Gestioneaza randarea dinamica in paginile HTML5, cu date reale din API (api.js):
  * - Meniu responsive mobil + badge coada de verificare
- * - Dashboard (KPI, upload PDF mock, creare test, istoric job-uri)
- * - Coada de verificare OMR (confirmare cu 1 click)
- * - Note & Statistici (filtrare live + Export CSV cu Blob din Lab 5)
- * - Portal Student (raspunsuri vs barem + contestatii)
+ * - Dashboard (KPI, curs si studenti, teste si foi PDF, upload PDF, istoric job-uri)
+ * - Coada de verificare OMR (confirmare cu 1 click, contestatii, pagini respinse)
+ * - Note & Statistici (filtrare live, dificultatea intrebarilor, Export CSV)
+ * - Portal Student (foaia scanata, raspunsuri vs barem, contestatii)
  */
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   initResponsiveNav();
-  updateNavReviewBadge();
-
   const page = document.body.getAttribute("data-page");
-  if (page === "dashboard") initDashboardPage();
-  if (page === "review") initReviewQueuePage();
-  if (page === "grades") initGradesPage();
-  if (page === "student") initStudentPortalPage();
+  if (!page) return;
+  try {
+    await initNav();
+    if (page === "dashboard") await initDashboardPage();
+    if (page === "review") await initReviewQueuePage();
+    if (page === "grades") await initGradesPage();
+    if (page === "student") await initStudentPortalPage();
+  } catch (err) {
+    if (err.message !== "redirect" && err.message !== "Autentificare necesară") console.error(err);
+  }
 });
 
 function initResponsiveNav() {
@@ -30,38 +34,49 @@ function initResponsiveNav() {
   }
 }
 
-function updateNavReviewBadge() {
-  const badge = document.getElementById("nav-review-badge");
-  if (!badge) return;
-  const { pendingReviews } = SnapGradeAPI.getStats();
-  badge.textContent = String(pendingReviews);
-  badge.style.display = pendingReviews > 0 ? "inline-block" : "none";
-}
-
 function showAlert(el, msg, ok = true) {
   if (!el) return;
   el.textContent = msg;
   el.className = `alert-box show ${ok ? "alert-ok" : "alert-err"}`;
 }
 
+function parseKey(raw, numOptions) {
+  const allowed = LETTERS.slice(0, numOptions);
+  return raw
+    .toUpperCase()
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map((x) => {
+      if (x.length !== 1 || !allowed.includes(x)) throw new Error(`„${x}” nu este o opțiune validă (${allowed.split("").join(", ")}).`);
+      return x;
+    });
+}
+
+const STATUS_RO = {
+  done: '<span class="badge badge-ok">Finalizat</span>',
+  processing: '<span class="badge badge-warn">În lucru</span>',
+  queued: '<span class="badge badge-neutral">În coadă</span>',
+  failed: '<span class="badge badge-err">Eșuat</span>',
+};
+
 /* =========================================================
    1. DASHBOARD PAGE
    ========================================================= */
-function initDashboardPage() {
-  renderDashboard();
+let DASH = null;
+
+async function initDashboardPage() {
+  const user = await requireStaff();
+  document.getElementById("welcome-text").textContent =
+    `Bun venit, ${user.name}. Încarcă PDF-ul scanat al sesiunii, gestionează baremele și monitorizează coada de verificare.`;
+  await renderDashboard();
 
   const dropzone = document.getElementById("pdf-dropzone");
   const fileInput = document.getElementById("pdf-file-input");
   const fileLabel = document.getElementById("selected-file-label");
-  const uploadForm = document.getElementById("upload-pdf-form");
-  const uploadAlert = document.getElementById("upload-alert");
-
   if (dropzone && fileInput) {
     dropzone.addEventListener("click", () => fileInput.click());
-    dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropzone.classList.add("dragover");
-    });
+    dropzone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fileInput.click(); });
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
     dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
     dropzone.addEventListener("drop", (e) => {
       e.preventDefault();
@@ -72,410 +87,543 @@ function initDashboardPage() {
       }
     });
     fileInput.addEventListener("change", () => {
-      if (fileInput.files?.length) {
-        fileLabel.textContent = `Fișier selectat: ${fileInput.files[0].name}`;
+      if (fileInput.files?.length) fileLabel.textContent = `Fișier selectat: ${fileInput.files[0].name}`;
+    });
+  }
+
+  document.getElementById("upload-pdf-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById("upload-alert");
+    const quizId = Number(document.getElementById("quiz-select").value);
+    const file = fileInput?.files?.[0];
+    if (!quizId) return showAlert(alertBox, "Creează mai întâi un test.", false);
+    if (!file) return showAlert(alertBox, "Alege fișierul PDF cu lucrările scanate.", false);
+    if (!file.name.toLowerCase().endsWith(".pdf")) return showAlert(alertBox, "Te rugăm să selectezi un fișier cu extensia .pdf.", false);
+
+    const btn = document.getElementById("upload-btn");
+    btn.disabled = true;
+    try {
+      SelectedQuiz.set(quizId);
+      const form = new FormData();
+      form.append("file", file);
+      showAlert(alertBox, `Se încarcă „${file.name}”...`, true);
+      let batch = await API.post(`/quizzes/${quizId}/scans`, form);
+      while (batch.status === "queued" || batch.status === "processing") {
+        showAlert(alertBox, `Job #${batch.id}: ${batch.processed_pages} pagini procesate...`, true);
+        await new Promise((r) => setTimeout(r, 1000));
+        batch = await API.get(`/scans/${batch.id}`);
       }
-    });
-  }
+      if (batch.status === "failed") throw new Error(`Procesarea a eșuat: ${batch.error || "eroare necunoscută"}`);
+      const pages = batch.pages || [];
+      const count = (s) => pages.filter((p) => p.status === s).length;
+      showAlert(alertBox,
+        `Job #${batch.id} finalizat: ${pages.length} pagini — ${count("graded")} notate automat, ` +
+        `${count("needs_review")} cu răspunsuri de verificat, ${count("rejected")} respinse cu motiv.`, true);
+      fileInput.value = "";
+      fileLabel.textContent = "";
+      await renderDashboard();
+      await initNav();
+    } catch (err) {
+      showAlert(alertBox, err.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
-  if (uploadForm) {
-    uploadForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const quizId = document.getElementById("quiz-select").value;
-      const filename = fileInput?.files?.[0]?.name || "lot_scanat_demo.pdf";
-      if (!filename.toLowerCase().endsWith(".pdf")) {
-        showAlert(uploadAlert, "Te rugăm să selectezi un fișier cu extensia .pdf.", false);
-        return;
+  document.getElementById("create-course-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById("course-alert");
+    try {
+      const course = await API.post("/courses", {
+        name: document.getElementById("course-name").value.trim(),
+        code: document.getElementById("course-code").value.trim() || null,
+      });
+      showAlert(alertBox, `Cursul „${course.name}” a fost creat. Importă acum lista de studenți.`, true);
+      e.target.reset();
+      await renderDashboard(course.id);
+    } catch (err) {
+      showAlert(alertBox, err.message, false);
+    }
+  });
+
+  document.getElementById("import-students-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById("course-alert");
+    const courseId = Number(document.getElementById("course-select").value);
+    const file = document.getElementById("students-file").files[0];
+    if (!courseId) return showAlert(alertBox, "Creează mai întâi un curs.", false);
+    if (!file) return showAlert(alertBox, "Alege fișierul CSV.", false);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await API.post(`/courses/${courseId}/students/import`, form);
+      const extra = res.errors.length ? ` Erori: ${res.errors.join("; ")}` : "";
+      showAlert(alertBox, `${res.added} studenți adăugați, ${res.already_members} existau deja.${extra}`, !res.errors.length);
+      e.target.reset();
+      await renderDashboard(courseId);
+    } catch (err) {
+      showAlert(alertBox, err.message, false);
+    }
+  });
+
+  document.getElementById("create-quiz-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const alertBox = document.getElementById("quiz-alert");
+    try {
+      const courseId = Number(document.getElementById("quiz-course").value);
+      if (!courseId) throw new Error("Creează mai întâi un curs.");
+      const numOptions = Number(document.getElementById("quiz-options").value);
+      const keyA = parseKey(document.getElementById("quiz-key").value, numOptions);
+      if (keyA.length < 3) throw new Error("Baremul trebuie să conțină cel puțin 3 răspunsuri.");
+      const rawB = document.getElementById("quiz-key-b").value.trim();
+      const variants = [{ label: "A", answer_key: keyA }];
+      if (rawB) {
+        const keyB = parseKey(rawB, numOptions);
+        if (keyB.length !== keyA.length) throw new Error(`Baremul B are ${keyB.length} răspunsuri, A are ${keyA.length}.`);
+        variants.push({ label: "B", answer_key: keyB });
       }
+      const quiz = await API.post("/quizzes", {
+        course_id: courseId,
+        title: document.getElementById("quiz-title").value.trim(),
+        num_questions: keyA.length,
+        num_options: numOptions,
+        variants,
+      });
+      SelectedQuiz.set(quiz.id);
+      showAlert(alertBox, `Testul „${quiz.title}” a fost salvat (${quiz.num_questions} întrebări, ${variants.length} variante). Generează acum foile.`, true);
+      e.target.reset();
+      await renderDashboard();
+    } catch (err) {
+      showAlert(alertBox, err.message, false);
+    }
+  });
 
-      // Simulare front-end (colegul de backend va inlocui cu POST /api/upload-pdf)
-      const job = SnapGradeAPI.simulatePdfUpload(quizId, filename);
-      showAlert(
-        uploadAlert,
-        `Simulare OMR finalizată (${job.jobId}): ${job.sheetsProcessed} foi procesate din "${filename}", ${job.flaggedForReview} caz trimis în coada de verificare.`,
-        true
-      );
-      if (fileInput) fileInput.value = "";
-      if (fileLabel) fileLabel.textContent = "";
-      renderDashboard();
-      updateNavReviewBadge();
-    });
-  }
-
-  const quizForm = document.getElementById("create-quiz-form");
-  const quizAlert = document.getElementById("quiz-alert");
-  if (quizForm) {
-    quizForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      try {
-        const quiz = SnapGradeAPI.addQuiz(
-          document.getElementById("quiz-title").value,
-          document.getElementById("quiz-course").value,
-          document.getElementById("quiz-key").value
-        );
-        showAlert(quizAlert, `Testul ${quiz.id} a fost adăugat în listă (salvat în localStorage).`, true);
-        quizForm.reset();
-        renderDashboard();
-      } catch (err) {
-        showAlert(quizAlert, err.message, false);
-      }
-    });
-  }
-
-  const resetBtn = document.getElementById("reset-demo-btn");
-  if (resetBtn) {
-    resetBtn.addEventListener("click", () => {
-      SnapGradeAPI.resetDemo();
-      renderDashboard();
-      updateNavReviewBadge();
-    });
-  }
+  document.getElementById("quiz-select").addEventListener("change", (e) => SelectedQuiz.set(Number(e.target.value)));
 }
 
-function renderDashboard() {
-  const state = SnapGradeAPI.getState();
-  const stats = SnapGradeAPI.getStats();
+async function renderDashboard(preferredCourse) {
+  DASH = await API.get("/dashboard");
+  const { kpi, courses, quizzes, recent_batches: batches } = DASH;
 
-  document.getElementById("kpi-quizzes").textContent = stats.totalQuizzes;
-  document.getElementById("kpi-submissions").textContent = stats.totalSubmissions;
-  document.getElementById("kpi-rejected-note").textContent = `${stats.rejectedCount} respinse cu motiv explicit`;
-  document.getElementById("kpi-pending").textContent = stats.pendingReviews;
-  document.getElementById("kpi-avg").textContent = stats.avgGrade.toFixed(2);
-  document.getElementById("kpi-pass-note").textContent = `Promovabilitate: ${stats.passRate}%`;
-  const ctaBtn = document.getElementById("cta-review-count");
-  if (ctaBtn) ctaBtn.textContent = stats.pendingReviews;
+  document.getElementById("kpi-quizzes").textContent = kpi.quizzes;
+  document.getElementById("kpi-submissions").textContent = kpi.results;
+  document.getElementById("kpi-rejected-note").textContent = `${kpi.rejected_pages} pagini respinse cu motiv explicit`;
+  document.getElementById("kpi-pending").textContent = kpi.needs_review;
+  document.getElementById("kpi-appeals-note").textContent = `${kpi.open_appeals} contestații deschise`;
+  document.getElementById("kpi-avg").textContent = kpi.avg_grade === null ? "—" : kpi.avg_grade.toFixed(2);
+  document.getElementById("kpi-pass-note").textContent = kpi.pass_rate === null ? "Încă nicio lucrare notată" : `Promovabilitate: ${kpi.pass_rate}%`;
+  document.getElementById("cta-review-count").textContent = kpi.needs_review;
 
-  const select = document.getElementById("quiz-select");
-  if (select) {
-    select.innerHTML = state.quizzes
-      .map((q) => `<option value="${q.id}">${q.id} — ${q.title} (${q.answerKey.length} întrebări)</option>`)
-      .join("");
-  }
+  const courseOptions = courses.length
+    ? courses.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.students} studenți)</option>`).join("")
+    : '<option value="">— creează un curs —</option>';
+  ["course-select", "quiz-course"].forEach((id) => {
+    const sel = document.getElementById(id);
+    const previous = preferredCourse || Number(sel.value);
+    sel.innerHTML = courseOptions;
+    if (previous && courses.some((c) => c.id === previous)) sel.value = String(previous);
+  });
 
-  const jobsTbody = document.getElementById("recent-jobs-tbody");
-  if (jobsTbody) {
-    jobsTbody.innerHTML = state.recentJobs
-      .map(
-        (j) => `
+  fillQuizSelect(document.getElementById("quiz-select"), quizzes, SelectedQuiz.get());
+
+  const tbody = document.getElementById("quizzes-tbody");
+  tbody.innerHTML = quizzes.length
+    ? quizzes.map((q) => `
       <tr>
-        <td class="mono"><strong>${j.jobId}</strong></td>
-        <td>${j.filename}</td>
-        <td class="mono">${j.sheetsProcessed}</td>
-        <td>
-          <span class="badge ${j.flaggedForReview > 0 ? "badge-warn" : "badge-ok"}">${j.flaggedForReview} cazuri</span>
+        <td><strong>${esc(q.title)}</strong></td>
+        <td>${esc(q.course)}</td>
+        <td class="mono">${q.num_questions} × ${q.num_options}</td>
+        <td class="mono">${q.variants.map((v) => esc(v.label)).join(", ")}</td>
+        <td class="mono">${q.students}</td>
+        <td class="mono">${q.sheets}</td>
+        <td class="mono">${q.results}${q.needs_review ? ` <span class="badge badge-warn">${q.needs_review} de verificat</span>` : ""}</td>
+        <td class="mono">${q.avg_grade === null ? "—" : q.avg_grade.toFixed(2)}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-outline" data-generate="${q.id}">Generează foi</button>
+          ${q.sheets ? `<a class="btn btn-primary" href="/api/quizzes/${q.id}/sheets.pdf" target="_blank" rel="noopener">PDF foi</a>` : ""}
         </td>
-        <td class="mono">${j.timestamp}</td>
-      </tr>`
-      )
-      .join("");
-  }
+      </tr>`).join("")
+    : '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);">Niciun test încă. Creează un curs, importă studenții și salvează un barem.</td></tr>';
+
+  tbody.querySelectorAll("[data-generate]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const alertBox = document.getElementById("sheets-alert");
+      const quizId = Number(btn.getAttribute("data-generate"));
+      try {
+        const sheets = await API.post(`/quizzes/${quizId}/sheets`, { mode: "round_robin" });
+        showAlert(alertBox, sheets.length
+          ? `${sheets.length} foi pregătite (câte una pentru fiecare student). Descarcă PDF-ul și tipărește-l.`
+          : "Cursul nu are încă studenți: importă lista mai întâi.", sheets.length > 0);
+        await renderDashboard();
+      } catch (err) {
+        showAlert(alertBox, err.message, false);
+      }
+    });
+  });
+
+  const quizTitle = Object.fromEntries(quizzes.map((q) => [q.id, q.title]));
+  document.getElementById("recent-jobs-tbody").innerHTML = batches.length
+    ? batches.map((b) => `
+      <tr>
+        <td class="mono"><strong>#${b.id}</strong></td>
+        <td>${esc(b.filename)}<br><small style="color:var(--text-muted);">${esc(quizTitle[b.quiz_id] || "")}</small></td>
+        <td>${STATUS_RO[b.status] || esc(b.status)}</td>
+        <td class="mono">${b.pages}</td>
+        <td><span class="badge ${b.needs_review > 0 ? "badge-warn" : "badge-ok"}">${b.needs_review} lucrări</span></td>
+        <td><span class="badge ${b.rejected > 0 ? "badge-err" : "badge-ok"}">${b.rejected}</span></td>
+        <td class="mono">${fmtDate(b.created_at)}</td>
+      </tr>`).join("")
+    : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Niciun PDF încărcat încă.</td></tr>';
 }
 
 /* =========================================================
    2. REVIEW QUEUE PAGE (Confirmare cu 1 click)
    ========================================================= */
-function initReviewQueuePage() {
-  renderReviewQueue();
+const REASON = {
+  multiple: "Bule duble — două opțiuni completate la aceeași întrebare",
+  unclear: "Marcaj în afara bulei (încercuire, bifă sau X) — citirea automată nu e sigură",
+  blank: "Posibil răspuns lipsă — o bulă e ușor marcată",
+  ok: "Scor de încredere sub prag — marcaj slab sau urme de ștersătură",
+};
+const resolvedLog = [];
+const QUIZ_OPTIONS = {};
+
+async function initReviewQueuePage() {
+  await requireStaff();
+  const { quizzes } = await API.get("/dashboard");
+  quizzes.forEach((q) => { QUIZ_OPTIONS[q.id] = q.num_options; });
+  const select = document.getElementById("review-quiz-select");
+  const withWork = quizzes.find((q) => q.needs_review > 0);
+  const preferred = SelectedQuiz.get() && quizzes.find((q) => q.id === SelectedQuiz.get())?.needs_review
+    ? SelectedQuiz.get() : withWork?.id || SelectedQuiz.get();
+  const quizId = fillQuizSelect(select, quizzes, preferred);
+  select.addEventListener("change", () => {
+    SelectedQuiz.set(Number(select.value));
+    renderReviewQueue(Number(select.value));
+  });
+  if (quizId) await renderReviewQueue(quizId);
+  else document.getElementById("review-list-container").innerHTML =
+    '<section class="card"><p class="card-desc">Niciun test încă. Creează unul din Dashboard.</p></section>';
 }
 
-function renderReviewQueue() {
-  const state = SnapGradeAPI.getState();
-  const pending = state.reviewQueue.filter((r) => !r.resolved);
-  const resolved = state.reviewQueue.filter((r) => r.resolved);
+async function renderReviewQueue(quizId) {
+  const [items, appeals, rejected] = await Promise.all([
+    API.get(`/quizzes/${quizId}/review`),
+    API.get(`/quizzes/${quizId}/appeals`),
+    API.get(`/quizzes/${quizId}/rejected`),
+  ]);
 
-  const countPill = document.getElementById("pending-count-pill");
-  if (countPill) countPill.textContent = `${pending.length} cazuri în așteptare`;
-
+  document.getElementById("pending-count-pill").textContent = `${items.length} cazuri în așteptare`;
   const container = document.getElementById("review-list-container");
-  if (container) {
-    if (!pending.length) {
-      container.innerHTML = `
-        <section class="card" style="text-align:center;padding:40px 20px;">
-          <h2 style="color:var(--ok-text);">✔ Toate lucrările au fost verificate!</h2>
-          <p class="card-desc" style="margin-top:8px;">Nu mai există bule incerte în coada de verificare. Poți exporta catalogul CSV.</p>
-          <a href="grades.html" class="btn btn-primary">Mergi la Note &amp; Export CSV</a>
-        </section>`;
-    } else {
-      container.innerHTML = pending
-        .map((item) => {
-          const previewHtml =
-            item.question > 0
-              ? `
-                <p style="font-size:.86rem;font-weight:700;color:var(--sg-navy);">
-                  Întrebarea #${item.question} · Barem: <span class="mono">${item.expected}</span>
-                </p>
-                <div class="bubble-row" aria-label="Grad de umplere bule OMR">
-                  ${Object.entries(item.fillRatios)
-                    .map(
-                      ([opt, ratio]) => `
-                    <div class="bubble-cell">
-                      <div class="bubble-circle" title="Grad umplere ${Math.round(ratio * 100)}%">
-                        <span class="bubble-fill" style="opacity:${ratio};"></span>
-                        <span class="bubble-letter" style="color:${ratio > 0.45 ? "#ffffff" : "var(--sg-navy)"};">${opt}</span>
-                      </div>
-                      <span class="bubble-pct mono">${Math.round(ratio * 100)}%</span>
-                    </div>`
-                    )
-                    .join("")}
-                </div>`
-              : `
-                <div style="padding:20px 10px;text-align:center;color:var(--err-text);background:var(--err-bg);border-radius:8px;">
-                  <strong>⚠ Anomalie de foaie întreagă</strong>
-                  <p style="font-size:.84rem;margin-top:6px;">${item.reason}</p>
-                </div>`;
+  if (!items.length) {
+    container.innerHTML = `
+      <section class="card" style="text-align:center;padding:40px 20px;">
+        <h2 style="color:var(--ok-text);">✔ Toate lucrările au fost verificate!</h2>
+        <p class="card-desc" style="margin-top:8px;">Nu mai există răspunsuri incerte la acest test. Poți exporta catalogul CSV.</p>
+        <a href="grades.html" class="btn btn-primary">Mergi la Note &amp; Export CSV</a>
+      </section>`;
+  } else {
+    container.innerHTML = items.map((item, idx) => {
+      const opts = item.fills.map((ratio, o) => `
+        <div class="bubble-cell">
+          <div class="bubble-circle" title="Grad umplere ${Math.round(ratio * 100)}%">
+            <span class="bubble-fill" style="opacity:${Math.min(1, ratio * 1.25)};"></span>
+            <span class="bubble-letter" style="color:${ratio > 0.45 ? "#ffffff" : "var(--sg-navy)"};">${LETTERS[o]}</span>
+          </div>
+          <span class="bubble-pct mono">${Math.round(ratio * 100)}%</span>
+        </div>`).join("");
+      const buttons = item.fills.map((_, o) => `
+        <button type="button" class="btn ${o === item.detected ? "btn-primary" : "btn-outline"}" data-idx="${idx}" data-answer="${o}">
+          Confirmă ${LETTERS[o]}
+        </button>`).join("");
+      return `
+        <article class="review-card">
+          <div class="omr-preview">
+            <div class="omr-preview-header mono">
+              <span>Varianta ${esc(item.variant)}</span>
+              <span>Întrebarea #${item.question + 1}</span>
+            </div>
+            <img src="${item.crop_url}" alt="Rândul întrebării ${item.question + 1} de pe foaia scanată"
+                 style="width:100%;image-rendering:auto;border:1px solid var(--border-color);border-radius:6px;background:#fff;margin:6px 0;">
+            <div class="bubble-row" aria-label="Grad de umplere bule OMR">${opts}</div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <h2 style="font-size:1.1rem;color:var(--sg-navy);">${esc(item.student_name)}</h2>
+              <span class="badge ${item.confidence < 0.25 ? "badge-err" : "badge-warn"} mono">
+                Încredere OMR: ${Math.round(item.confidence * 100)}%
+              </span>
+            </div>
+            <p style="font-size:.9rem;color:var(--text-muted);margin-top:4px;">
+              Citit automat: <strong class="mono">${letter(item.detected)}</strong>
+            </p>
+            <p style="margin-top:10px;font-size:.92rem;"><strong>Motiv semnalare:</strong> ${REASON[item.status] || esc(item.status)}</p>
+            <div class="decision-bar">
+              ${buttons}
+              <button type="button" class="btn btn-danger" data-idx="${idx}" data-answer="none">Fără răspuns valid</button>
+            </div>
+          </div>
+        </article>`;
+    }).join("");
 
-          const decisionButtons =
-            item.question > 0
-              ? ["A", "B", "C", "D"]
-                  .map(
-                    (opt) => `
-                  <button type="button" class="btn ${opt === item.detected ? "btn-primary" : "btn-outline"}" data-review-id="${item.id}" data-decision="${opt}">
-                    Confirmă ${opt}
-                  </button>`
-                  )
-                  .join("")
-              : "";
-
-          return `
-            <article class="review-card">
-              <div class="omr-preview">
-                <div class="omr-preview-header mono">
-                  <span>QR: ${item.qrPayload}</span>
-                  <span>Pag. ${item.pageNumber}</span>
-                </div>
-                ${previewHtml}
-              </div>
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                  <h2 style="font-size:1.1rem;color:var(--sg-navy);">
-                    ${item.studentName} <span class="mono" style="font-weight:400;color:var(--text-muted);">(${item.studentId})</span>
-                  </h2>
-                  <span class="badge ${item.confidence < 0.5 ? "badge-err" : "badge-warn"} mono">
-                    Încredere OMR: ${Math.round(item.confidence * 100)}%
-                  </span>
-                </div>
-                <p style="font-size:.9rem;color:var(--text-muted);margin-top:4px;">${item.quizTitle}</p>
-                <p style="margin-top:10px;font-size:.92rem;"><strong>Motiv semnalare:</strong> ${item.reason}</p>
-                <div class="decision-bar">
-                  ${decisionButtons}
-                  <button type="button" class="btn btn-danger" data-review-id="${item.id}" data-decision="REJECT">
-                    Respinge lucrarea cu motiv
-                  </button>
-                </div>
-              </div>
-            </article>`;
-        })
-        .join("");
-
-      container.querySelectorAll("[data-decision]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          SnapGradeAPI.resolveReview(btn.getAttribute("data-review-id"), btn.getAttribute("data-decision"));
-          renderReviewQueue();
-          updateNavReviewBadge();
-        });
+    container.querySelectorAll("[data-answer]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const item = items[Number(btn.getAttribute("data-idx"))];
+        const raw = btn.getAttribute("data-answer");
+        const answer = raw === "none" ? null : Number(raw);
+        btn.disabled = true;
+        try {
+          await API.post(`/results/${item.result_id}/review`, { question: item.question, answer });
+          resolvedLog.unshift({ name: item.student_name, question: item.question + 1, decision: answer === null ? "Fără răspuns" : LETTERS[answer], reason: REASON[item.status] });
+          await renderReviewQueue(quizId);
+          await initNav();
+        } catch (err) {
+          btn.disabled = false;
+          alert(err.message);
+        }
       });
-    }
+    });
   }
+
+  renderAppeals(quizId, appeals);
+
+  const rejectedSection = document.getElementById("rejected-section");
+  rejectedSection.style.display = rejected.length ? "block" : "none";
+  document.getElementById("rejected-tbody").innerHTML = rejected.map((p) => `
+    <tr>
+      <td class="mono">#${p.batch_id}</td>
+      <td class="mono">${p.page_index + 1}</td>
+      <td>${esc(p.reject_reason)}</td>
+      <td><a href="/api/pages/${p.id}/image.png" target="_blank" rel="noopener">Vezi pagina</a></td>
+    </tr>`).join("");
 
   const resolvedSection = document.getElementById("resolved-section");
-  const resolvedTbody = document.getElementById("resolved-tbody");
-  if (resolvedSection && resolvedTbody) {
-    resolvedSection.style.display = resolved.length ? "block" : "none";
-    resolvedTbody.innerHTML = resolved
-      .map(
-        (r) => `
-      <tr>
-        <td>${r.studentName}</td>
-        <td class="mono">${r.question > 0 ? `#${r.question}` : "Foaie întreagă"}</td>
-        <td><span class="badge badge-ok mono">${r.resolution}</span></td>
-        <td>${r.reason}</td>
-      </tr>`
-      )
-      .join("");
-  }
+  resolvedSection.style.display = resolvedLog.length ? "block" : "none";
+  document.getElementById("resolved-tbody").innerHTML = resolvedLog.map((r) => `
+    <tr>
+      <td>${esc(r.name)}</td>
+      <td class="mono">#${r.question}</td>
+      <td><span class="badge badge-ok mono">${esc(r.decision)}</span></td>
+      <td>${esc(r.reason)}</td>
+    </tr>`).join("");
+}
+
+function renderAppeals(quizId, appeals) {
+  const section = document.getElementById("appeals-section");
+  section.style.display = appeals.length ? "block" : "none";
+  const box = document.getElementById("appeals-container");
+  box.innerHTML = appeals.map((a, idx) => `
+    <div style="padding:12px;border:1px solid var(--border-color);border-radius:8px;margin-bottom:10px;background:var(--bg-subtle);">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.88rem;">
+        <strong>${esc(a.student_name)} · Întrebarea #${a.question + 1}</strong>
+        <span class="mono" style="color:var(--text-muted);">${fmtDate(a.created_at)}</span>
+      </div>
+      <p style="font-size:.9rem;margin:6px 0;">${esc(a.message)}</p>
+      <p style="font-size:.84rem;margin:6px 0;">
+        <a href="/api/results/${a.result_id}/questions/${a.question}/crop.png" target="_blank" rel="noopener">Vezi întrebarea pe foaia scanată</a>
+      </p>
+      <div class="form-group" style="margin:8px 0;">
+        <label for="appeal-resp-${idx}">Răspuns către student</label>
+        <input type="text" id="appeal-resp-${idx}" placeholder="ex: Corect, se vede pe lucrare.">
+      </div>
+      <div class="decision-bar">
+        <span style="font-size:.85rem;align-self:center;">Acceptă și înregistrează:</span>
+        ${LETTERS.slice(0, QUIZ_OPTIONS[quizId] || 4).split("").map((L, o) => `<button type="button" class="btn btn-outline" data-appeal="${idx}" data-accept="${o}">${L}</button>`).join("")}
+        <button type="button" class="btn btn-primary" data-appeal="${idx}" data-accept="keep">Acceptă fără schimbare</button>
+        <button type="button" class="btn btn-danger" data-appeal="${idx}" data-accept="reject">Respinge</button>
+      </div>
+    </div>`).join("");
+
+  box.querySelectorAll("[data-appeal]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.getAttribute("data-appeal"));
+      const a = appeals[idx];
+      const choice = btn.getAttribute("data-accept");
+      const body = { accept: choice !== "reject", response: document.getElementById(`appeal-resp-${idx}`).value.trim() };
+      if (!["keep", "reject"].includes(choice)) body.answer = Number(choice);
+      try {
+        await API.post(`/appeals/${a.id}/resolve`, body);
+        await renderReviewQueue(quizId);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
 }
 
 /* =========================================================
-   3. GRADES & EXPORT CSV PAGE (Lab 5 Blob CSV + Filter)
+   3. GRADES & EXPORT CSV PAGE
    ========================================================= */
-function initGradesPage() {
+async function initGradesPage() {
+  await requireStaff();
+  const { quizzes } = await API.get("/dashboard");
+  const select = document.getElementById("grades-quiz-select");
   const filterInput = document.getElementById("grades-filter");
   const statusSelect = document.getElementById("grades-status-filter");
   const exportBtn = document.getElementById("export-csv-btn");
+  let results = [];
 
-  const redraw = () => {
-    const state = SnapGradeAPI.getState();
-    const stats = SnapGradeAPI.getStats();
-
-    document.getElementById("grades-summary-text").innerHTML =
-      `Media sesiunii: <strong class="mono">${stats.avgGrade.toFixed(2)}</strong> · Rată promovare: <strong class="mono">${stats.passRate}%</strong>`;
-
-    const distGrid = document.getElementById("dist-grid");
-    distGrid.innerHTML = Object.entries(stats.buckets)
-      .map(([label, count]) => {
-        const pct = Math.round((count * 100) / Math.max(1, stats.totalSubmissions));
-        return `
-          <div class="dist-item">
-            <div style="display:flex;justify-content:space-between;font-size:.88rem;">
-              <strong>Note ${label}</strong>
-              <span class="mono">${count} stud.</span>
-            </div>
-            <div class="dist-bar-track"><div class="dist-bar-fill" style="width:${pct}%;"></div></div>
-          </div>`;
-      })
-      .join("");
-
+  const redrawTable = () => {
     const q = (filterInput?.value || "").trim().toLowerCase();
     const st = statusSelect?.value || "all";
-    const filtered = state.submissions.filter((s) => {
-      const matchText =
-        !q ||
-        s.studentName.toLowerCase().includes(q) ||
-        s.group.toLowerCase().includes(q) ||
-        s.qrPayload.toLowerCase().includes(q);
-      const matchStatus = st === "all" || s.status === st;
-      return matchText && matchStatus;
+    const status = { graded: "evaluat", needs_review: "necesita_verificare" };
+    const filtered = results.filter((s) => {
+      const matchText = !q || s.student_name.toLowerCase().includes(q) || s.student_email.toLowerCase().includes(q) ||
+        s.sheet_code.toLowerCase().includes(q);
+      return matchText && (st === "all" || status[s.status] === st);
     });
-
-    document.getElementById("filter-status-text").textContent =
-      `Afișate: ${filtered.length} din ${state.submissions.length} lucrări.`;
-
-    const tbody = document.getElementById("grades-tbody");
-    tbody.innerHTML = filtered
-      .map((s) => {
-        const badge =
-          s.status === "evaluat"
-            ? '<span class="badge badge-ok">Evaluat</span>'
-            : s.status === "necesita_verificare"
-              ? '<span class="badge badge-warn">Necesită verificare</span>'
-              : `<span class="badge badge-err" title="${s.rejectionReason || ""}">Respins</span>`;
-        const gradeCell =
-          typeof s.grade === "number"
-            ? `<strong style="font-size:1rem;">${s.grade.toFixed(2)}</strong>`
-            : '<span style="color:var(--err-text);">N/A</span>';
-
-        return `
-          <tr>
-            <td><strong>${s.studentName}</strong><br><small class="mono" style="color:var(--text-muted);">${s.studentId}</small></td>
-            <td>${s.group}</td>
-            <td class="mono" style="font-size:.82rem;">${s.qrPayload}</td>
-            <td class="mono">${s.variant}</td>
-            <td class="mono">${Math.round(s.avgConfidence * 100)}%</td>
-            <td>${badge}</td>
-            <td class="mono">${gradeCell}</td>
-          </tr>`;
-      })
-      .join("");
+    document.getElementById("filter-status-text").textContent = `Afișate: ${filtered.length} din ${results.length} lucrări.`;
+    document.getElementById("grades-tbody").innerHTML = filtered.map((s) => {
+      const badge = s.status === "graded"
+        ? '<span class="badge badge-ok">Evaluat</span>'
+        : '<span class="badge badge-warn">Necesită verificare</span>';
+      return `
+        <tr>
+          <td><strong>${esc(s.student_name)}</strong><br><small class="mono" style="color:var(--text-muted);">${s.score} / ${s.max_score} p</small></td>
+          <td>${esc(s.student_email)}</td>
+          <td class="mono" style="font-size:.82rem;">${esc(s.sheet_code)}</td>
+          <td class="mono">${esc(s.variant)}</td>
+          <td class="mono">${Math.round(s.avg_confidence * 100)}%</td>
+          <td>${badge}</td>
+          <td class="mono"><strong style="font-size:1rem;">${s.grade.toFixed(2)}</strong></td>
+        </tr>`;
+    }).join("");
   };
 
-  filterInput?.addEventListener("input", redraw);
-  statusSelect?.addEventListener("change", redraw);
+  const load = async (quizId) => {
+    if (!quizId) {
+      document.getElementById("grades-summary-text").textContent = "Niciun test încă.";
+      return;
+    }
+    exportBtn.href = `/api/quizzes/${quizId}/export.csv`;
+    const [res, stats] = await Promise.all([API.get(`/quizzes/${quizId}/results`), API.get(`/quizzes/${quizId}/stats`)]);
+    results = res;
+    const grades = results.map((r) => r.grade);
+    const pass = grades.length ? (100 * grades.filter((g) => g >= 5).length / grades.length).toFixed(1) : "0";
+    document.getElementById("grades-summary-text").innerHTML = stats.count
+      ? `Media: <strong class="mono">${stats.mean_grade.toFixed(2)}</strong> · Mediana: <strong class="mono">${stats.median_grade.toFixed(2)}</strong> · Rată promovare: <strong class="mono">${pass}%</strong> · ${stats.needs_review} lucrări încă de verificat`
+      : "Încă nicio lucrare notată la acest test.";
 
-  // Export CSV client-side folosind Blob (exact pattern Lab 5)
-  exportBtn?.addEventListener("click", () => {
-    const { submissions } = SnapGradeAPI.getState();
-    if (!submissions.length) return alert("Nu există note de exportat.");
+    const buckets = { "1-4": 0, "5-6": 0, "7-8": 0, "9-10": 0 };
+    grades.forEach((g) => { buckets[g < 5 ? "1-4" : g < 7 ? "5-6" : g < 9 ? "7-8" : "9-10"] += 1; });
+    document.getElementById("dist-grid").innerHTML = Object.entries(buckets).map(([label, count]) => `
+      <div class="dist-item">
+        <div style="display:flex;justify-content:space-between;font-size:.88rem;">
+          <strong>Note ${label}</strong><span class="mono">${count} stud.</span>
+        </div>
+        <div class="dist-bar-track"><div class="dist-bar-fill" style="width:${Math.round((count * 100) / Math.max(1, grades.length))}%;"></div></div>
+      </div>`).join("");
 
-    const header = ["ID Lucrare", "Cod QR", "Student", "Grupa", "Varianta", "Status", "Incredere", "Nota (1-10)"];
-    const rows = submissions.map((s) => [
-      s.id,
-      s.qrPayload,
-      s.studentName,
-      s.group,
-      s.variant,
-      s.status,
-      `${Math.round(s.avgConfidence * 100)}%`,
-      typeof s.grade === "number" ? s.grade.toFixed(2) : "RESPINS",
-    ]);
+    document.getElementById("questions-grid").innerHTML = stats.questions.map((qs) => `
+      <div class="dist-item">
+        <div style="display:flex;justify-content:space-between;font-size:.88rem;">
+          <strong>Întrebarea ${qs.question + 1}</strong>
+          <span class="mono">${Math.round(qs.correct_rate * 100)}% corect${qs.blank_rate ? ` · ${Math.round(qs.blank_rate * 100)}% gol` : ""}</span>
+        </div>
+        <div class="dist-bar-track"><div class="dist-bar-fill" style="width:${Math.round(qs.correct_rate * 100)}%;"></div></div>
+      </div>`).join("");
+    redrawTable();
+  };
 
-    const csvContent = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "snapgrade_catalog_note.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  redraw();
+  const quizId = fillQuizSelect(select, quizzes, SelectedQuiz.get());
+  select.addEventListener("change", () => { SelectedQuiz.set(Number(select.value)); load(Number(select.value)); });
+  filterInput?.addEventListener("input", redrawTable);
+  statusSelect?.addEventListener("change", redrawTable);
+  exportBtn.addEventListener("click", (e) => { if (!results.length) { e.preventDefault(); alert("Nu există note de exportat."); } });
+  await load(quizId);
 }
 
 /* =========================================================
    4. STUDENT PORTAL PAGE
    ========================================================= */
-function initStudentPortalPage() {
-  renderStudentPortal();
+const APPEAL_STATUS = {
+  open: '<span class="badge badge-warn">În analiză</span>',
+  accepted: '<span class="badge badge-ok">Acceptată</span>',
+  rejected: '<span class="badge badge-err">Respinsă</span>',
+};
 
-  const form = document.getElementById("contestation-form");
-  const alertBox = document.getElementById("contestation-alert");
-  form?.addEventListener("submit", (e) => {
+async function initStudentPortalPage() {
+  const user = await currentUser();
+  const results = await API.get("/me/results");
+  const empty = document.getElementById("student-empty");
+  if (!results.length) {
+    document.getElementById("student-content").style.display = "none";
+    empty.style.display = "block";
+    empty.innerHTML = user.role === "student"
+      ? '<h2 class="card-title">Încă nu ai lucrări corectate</h2><p class="card-desc">Lucrarea apare aici după ce profesorul încarcă scanările.</p>'
+      : '<h2 class="card-title">Portalul este pentru studenți</h2><p class="card-desc">Autentifică-te cu un cont de student ca să vezi lucrarea, nota și contestațiile.</p>';
+    return;
+  }
+
+  document.getElementById("cont-student-name").value = user.name;
+  document.getElementById("cont-student-email").value = user.email;
+
+  const select = document.getElementById("student-result-select");
+  if (results.length > 1) {
+    document.getElementById("student-select-card").style.display = "block";
+    select.innerHTML = results.map((r) => `<option value="${r.id}">${esc(r.quiz_title)} — nota ${r.grade.toFixed(2)}</option>`).join("");
+    select.addEventListener("change", () => renderStudentResult(Number(select.value)));
+  }
+
+  document.getElementById("contestation-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const alertBox = document.getElementById("contestation-alert");
+    const resultId = Number(document.getElementById("cont-submission-id").value);
+    const question = Number(document.getElementById("cont-question").value);
+    const message = document.getElementById("cont-message").value.trim();
+    if (message.length < 10) return showAlert(alertBox, "Descrierea contestației trebuie să aibă cel puțin 10 caractere.", false);
     try {
-      const entry = SnapGradeAPI.addContestation({
-        submissionId: document.getElementById("cont-submission-id").value,
-        studentName: document.getElementById("cont-student-name").value,
-        studentEmail: document.getElementById("cont-student-email").value,
-        question: document.getElementById("cont-question").value,
-        message: document.getElementById("cont-message").value,
-      });
-      showAlert(alertBox, `Contestația ${entry.id} a fost înregistrată!`, true);
+      await API.post(`/results/${resultId}/appeals`, { question: question - 1, message });
+      showAlert(alertBox, `Contestația pentru întrebarea #${question} a fost înregistrată!`, true);
       document.getElementById("cont-message").value = "";
-      renderStudentPortal();
+      await renderStudentResult(resultId);
     } catch (err) {
       showAlert(alertBox, err.message, false);
     }
   });
+
+  await renderStudentResult(results[0].id);
 }
 
-function renderStudentPortal() {
-  const state = SnapGradeAPI.getState();
-  const sub = state.submissions.find((s) => s.answers && s.answers.length) || state.submissions[0];
-  const quiz = state.quizzes.find((q) => q.id === sub?.quizId) || state.quizzes[0];
+async function renderStudentResult(resultId) {
+  const [r, appeals] = await Promise.all([API.get(`/results/${resultId}`), API.get(`/results/${resultId}/appeals`)]);
+  document.getElementById("cont-submission-id").value = r.id;
+  document.getElementById("cont-question").max = String(r.num_questions);
+  document.getElementById("student-quiz-title").textContent = r.quiz_title;
+  document.getElementById("student-meta").innerHTML =
+    `Student: <strong>${esc(r.student_name)}</strong> · Varianta <span class="mono">${esc(r.variant)}</span> · Cod foaie <span class="mono">${esc(r.sheet_code)}</span>` +
+    (r.status === "needs_review" ? ' · <span class="badge badge-warn">în verificare la profesor</span>' : "");
+  const grade = document.getElementById("student-grade-value");
+  grade.textContent = `${r.grade.toFixed(2)} / 10`;
+  grade.style.color = r.grade >= 5 ? "var(--ok-text)" : "var(--err-text)";
 
-  if (sub && quiz) {
-    document.getElementById("student-quiz-title").textContent = sub.quizTitle;
-    document.getElementById("student-meta").innerHTML =
-      `Student: <strong>${sub.studentName}</strong> · QR: <span class="mono">${sub.qrPayload}</span>`;
-    document.getElementById("student-grade-value").textContent =
-      typeof sub.grade === "number" ? `${sub.grade.toFixed(2)} / 10` : "N/A";
-    document.getElementById("cont-submission-id").value = sub.id;
+  const img = document.getElementById("student-sheet-img");
+  const link = document.getElementById("student-sheet-link");
+  img.src = `/api/results/${r.id}/image.png`;
+  link.href = img.src;
 
-    const tbody = document.getElementById("student-answers-tbody");
-    tbody.innerHTML = sub.answers
-      .map((a) => {
-        const expected = quiz.answerKey[a.question - 1] || "-";
-        const chosen = a.confirmed || a.detected;
-        const ok = chosen === expected;
-        return `
-          <tr>
-            <td class="mono">Q${a.question}</td>
-            <td class="mono"><strong>${chosen}</strong></td>
-            <td class="mono">${expected}</td>
-            <td class="mono">${Math.round(a.confidence * 100)}%</td>
-            <td><span class="badge ${ok ? "badge-ok" : "badge-err"}">${ok ? "Corect" : "Greșit"}</span></td>
-          </tr>`;
-      })
-      .join("");
-  }
+  document.getElementById("student-answers-tbody").innerHTML = r.answers.map((a, i) => {
+    const expected = r.answer_key[i];
+    return `
+      <tr>
+        <td class="mono">Q${i + 1}</td>
+        <td class="mono"><strong>${letter(a.answer)}</strong>${a.reviewed_by || (a.answer !== a.detected) ? ' <small title="Confirmat de profesor">✔</small>' : ""}</td>
+        <td class="mono">${letter(expected)}</td>
+        <td class="mono">${Math.round(a.confidence * 100)}%</td>
+        <td><span class="badge ${a.correct ? "badge-ok" : "badge-err"}">${a.correct ? "Corect" : a.needs_review ? "În verificare" : "Greșit"}</span></td>
+      </tr>`;
+  }).join("");
 
-  const list = document.getElementById("contestations-list");
-  if (list) {
-    list.innerHTML = state.contestations
-      .map(
-        (c) => `
+  document.getElementById("contestations-list").innerHTML = appeals.length
+    ? appeals.map((c) => `
       <div style="padding:12px;border:1px solid var(--border-color);border-radius:8px;margin-bottom:10px;background:var(--bg-subtle);">
         <div style="display:flex;justify-content:space-between;font-size:.84rem;">
-          <strong>${c.id} · Întrebarea #${c.question}</strong>
-          <span class="badge badge-warn">${c.status}</span>
+          <strong>Întrebarea #${c.question + 1}</strong>
+          ${APPEAL_STATUS[c.status] || esc(c.status)}
         </div>
-        <p style="font-size:.88rem;margin-top:6px;">${c.message}</p>
-        <small style="color:var(--text-muted);">${c.studentName} (${c.studentEmail}) · ${c.createdAt}</small>
-      </div>`
-      )
-      .join("");
-  }
+        <p style="font-size:.88rem;margin-top:6px;">${esc(c.message)}</p>
+        ${c.response ? `<p style="font-size:.86rem;margin-top:6px;"><strong>Răspuns profesor:</strong> ${esc(c.response)}</p>` : ""}
+        <small style="color:var(--text-muted);">${fmtDate(c.created_at)}</small>
+      </div>`).join("")
+    : '<p style="font-size:.88rem;color:var(--text-muted);">Nu ai depus nicio contestație pentru această lucrare.</p>';
 }

@@ -23,10 +23,13 @@ router = APIRouter(tags=["results"])
 
 def _out(result: Result, detail: bool = False) -> ResultOut:
     sheet = result.sheet
+    confidences = [a["confidence"] for a in result.answers] or [0.0]
     out = ResultOut(id=result.id, quiz_id=sheet.quiz_id, quiz_title=sheet.quiz.title, student_id=sheet.student_id,
                     student_name=sheet.student.name, student_email=sheet.student.email,
-                    variant=sheet.variant.label, score=result.score, max_score=result.max_score,
-                    grade=result.grade, status=result.status)
+                    variant=sheet.variant.label, sheet_code=sheet.code, num_questions=sheet.quiz.num_questions,
+                    num_options=sheet.quiz.num_options,
+                    avg_confidence=round(sum(confidences) / len(confidences), 3), score=result.score,
+                    max_score=result.max_score, grade=result.grade, status=result.status)
     if detail:
         out.answers = [AnswerOut(**{k: a[k] for k in AnswerOut.model_fields}) for a in result.answers]
         out.answer_key = list(sheet.variant.answer_key)

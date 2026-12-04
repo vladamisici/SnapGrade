@@ -1,4 +1,17 @@
-// Validare autentificare și înregistrare SnapGrade
+// Autentificare si inregistrare SnapGrade — validare in browser, apoi /api/auth
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
+const ROLE_TO_API = { profesor: "teacher", tutore: "tutor", student: "student" };
+
+function setAlert(box, msg, ok) {
+  box.textContent = msg;
+  box.className = `alert-box show ${ok ? "alert-ok" : "alert-err"}`;
+}
+
+function homeFor(role) {
+  return role === "student" ? "student_portal.html" : "dashboard.html";
+}
 
 document.addEventListener("DOMContentLoaded", () => {
   const loginForm = document.getElementById("loginForm");
@@ -12,78 +25,72 @@ document.addEventListener("DOMContentLoaded", () => {
       selectedRole = chip.getAttribute("data-role") || "profesor";
       const emailInput = document.getElementById("email");
       if (emailInput) {
-        emailInput.placeholder =
-          selectedRole === "student" ? "student@exemplu.ro" : "profesor@exemplu.ro";
+        emailInput.placeholder = selectedRole === "student" ? "student@exemplu.ro" : "profesor@exemplu.ro";
       }
     });
   });
 
   if (loginForm) {
-    loginForm.addEventListener("submit", (e) => {
+    loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
       const alertBox = document.getElementById("login-alert");
 
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-      const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{7,}$/;
-
-      if (!emailRegex.test(email)) {
-        alertBox.textContent = "Adresă de email invalidă. Introdu un email valid (ex: nume@exemplu.ro).";
-        alertBox.className = "alert-box show alert-err";
+      if (!EMAIL_RE.test(email)) {
+        setAlert(alertBox, "Adresă de email invalidă. Introdu un email valid (ex: nume@exemplu.ro).", false);
+        return;
+      }
+      if (!password) {
+        setAlert(alertBox, "Introdu parola.", false);
         return;
       }
 
-      if (!passwordRegex.test(password)) {
-        alertBox.textContent =
-          "Parola trebuie să aibă minim 7 caractere: literă mare, literă mică, cifră și caracter special.";
-        alertBox.className = "alert-box show alert-err";
-        return;
+      try {
+        const { user } = await API.post("/auth/login", { email, password });
+        const isStudent = user.role === "student";
+        if (isStudent !== (selectedRole === "student")) {
+          setAlert(alertBox, `Contul este de ${isStudent ? "student" : "profesor / tutore"}; te ducem în pagina potrivită...`, true);
+        } else {
+          setAlert(alertBox, "Autentificare reușită! Se deschide aplicația SnapGrade...", true);
+        }
+        setTimeout(() => { window.location.href = homeFor(user.role); }, 600);
+      } catch (err) {
+        setAlert(alertBox, err.message, false);
       }
-
-      alertBox.textContent = "Autentificare reușită! Se deschide aplicația SnapGrade...";
-      alertBox.className = "alert-box show alert-ok";
-      const target = selectedRole === "student" ? "student_portal.html" : "dashboard.html";
-      setTimeout(() => {
-        window.location.href = target;
-      }, 600);
     });
   }
 
-  // Validare Register
   const registerForm = document.getElementById("registerForm");
   if (registerForm) {
-    registerForm.addEventListener("submit", (e) => {
+    registerForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const username = document.getElementById("reg-username").value.trim();
+      const name = document.getElementById("reg-username").value.trim();
       const email = document.getElementById("reg-email").value.trim();
       const pass = document.getElementById("reg-password").value;
       const confirm = document.getElementById("reg-confirm").value;
+      const role = document.getElementById("reg-role").value;
       const genderChecked = document.querySelector('input[name="gender"]:checked');
       const alertBox = document.getElementById("register-alert");
 
       const errors = [];
-      if (username.length < 3) errors.push("Numele trebuie să aibă minim 3 caractere.");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-        errors.push("Introdu o adresă de email validă.");
-      }
-      if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{7,}$/.test(pass)) {
-        errors.push("Parola necesită minim 7 caractere (literă mare, mică, cifră și simbol).");
-      }
+      if (name.length < 3) errors.push("Numele trebuie să aibă minim 3 caractere.");
+      if (!EMAIL_RE.test(email)) errors.push("Introdu o adresă de email validă.");
+      if (!PASSWORD_RE.test(pass)) errors.push("Parola necesită minim 8 caractere (literă mare, mică, cifră și simbol).");
       if (pass !== confirm) errors.push("Parolele nu coincid.");
       if (!genderChecked) errors.push("Selectează opțiunea pentru gen.");
-
       if (errors.length) {
-        alertBox.textContent = errors.join(" ");
-        alertBox.className = "alert-box show alert-err";
+        setAlert(alertBox, errors.join(" "), false);
         return;
       }
 
-      alertBox.textContent = "Cont înregistrat cu succes în SnapGrade! Redirecționare la Login...";
-      alertBox.className = "alert-box show alert-ok";
-      setTimeout(() => {
-        window.location.href = "login.html";
-      }, 850);
+      try {
+        const { user } = await API.post("/auth/register", { email, name, password: pass, role: ROLE_TO_API[role] || "student" });
+        setAlert(alertBox, "Cont creat cu succes! Se deschide aplicația...", true);
+        setTimeout(() => { window.location.href = homeFor(user.role); }, 850);
+      } catch (err) {
+        setAlert(alertBox, err.message, false);
+      }
     });
   }
 });

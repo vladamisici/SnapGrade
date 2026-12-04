@@ -159,6 +159,7 @@ class BatchOut(ORM):
 
 class PageOut(ORM):
     id: int
+    batch_id: int
     page_index: int
     status: str
     reject_reason: str | None
@@ -188,6 +189,10 @@ class ResultOut(BaseModel):
     student_name: str
     student_email: str
     variant: str
+    sheet_code: str
+    num_questions: int
+    num_options: int
+    avg_confidence: float
     score: float
     max_score: float
     grade: float

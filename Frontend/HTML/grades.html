@@ -19,7 +19,7 @@
       <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
         <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
         <a href="review_queue.html">
-          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count" style="display:none;">0</span>
         </a>
         <a href="grades.html" class="active">Note &amp; Export CSV</a>
         <a href="student_portal.html">Portal Student</a>
@@ -36,7 +36,12 @@
           <h1>Note, Statistici &amp; Export CSV</h1>
           <p class="page-subtitle">Scara universitară 1–10, filtrare live pe studenți și export direct pentru catalog.</p>
         </div>
-        <button type="button" id="export-csv-btn" class="btn btn-gold">⬇ Exportă catalog CSV</button>
+        <a href="#" id="export-csv-btn" class="btn btn-gold">⬇ Exportă catalog CSV</a>
+      </section>
+
+      <section class="card">
+        <label for="grades-quiz-select">Test</label>
+        <select id="grades-quiz-select"></select>
       </section>
 
       <section class="card">
@@ -46,10 +51,16 @@
       </section>
 
       <section class="card">
+        <h2 class="card-title">Dificultatea întrebărilor</h2>
+        <p class="card-desc">Procentul de studenți care au răspuns corect la fiecare întrebare. O întrebare cu procent foarte mic poate avea baremul greșit.</p>
+        <div id="questions-grid" class="dist-grid"></div>
+      </section>
+
+      <section class="card">
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
           <div style="flex:1;min-width:220px;">
-            <label for="grades-filter" class="sr-only">Caută student, grupă sau cod QR</label>
-            <input type="text" id="grades-filter" placeholder="Caută după nume student, grupă sau cod QR...">
+            <label for="grades-filter" class="sr-only">Caută student, email sau cod foaie</label>
+            <input type="text" id="grades-filter" placeholder="Caută după nume student, email sau cod foaie...">
           </div>
           <div style="width:220px;">
             <label for="grades-status-filter" class="sr-only">Filtrează după status</label>
@@ -57,7 +68,6 @@
               <option value="all">Toate statusurile</option>
               <option value="evaluat">Evaluat</option>
               <option value="necesita_verificare">Necesită verificare</option>
-              <option value="respins">Respins</option>
             </select>
           </div>
         </div>
@@ -68,8 +78,8 @@
             <thead>
               <tr>
                 <th>Student</th>
-                <th>Grupă</th>
-                <th>Cod QR</th>
+                <th>Email</th>
+                <th>Cod foaie</th>
                 <th>Variantă</th>
                 <th>Încredere</th>
                 <th>Status</th>
@@ -89,7 +99,7 @@
       <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
     </div>
   </footer>
-  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/api.js"></script>
   <script src="../JS/ui.js"></script>
 </body>
 </html>

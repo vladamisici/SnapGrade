@@ -19,7 +19,7 @@
       <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
         <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
         <a href="review_queue.html" class="active">
-          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count" style="display:none;">0</span>
         </a>
         <a href="grades.html">Note &amp; Export CSV</a>
         <a href="student_portal.html">Portal Student</a>
@@ -34,12 +34,41 @@
       <section class="page-header">
         <div>
           <h1>Coadă de verificare OMR</h1>
-          <p class="page-subtitle">Profesorul confirmă cu un singur click doar bulele cu scor de încredere scăzut (&lt; 85%) sau lucrările respinse.</p>
+          <p class="page-subtitle">Profesorul confirmă cu un singur click doar răspunsurile incerte: încredere scăzută, bule duble, marcaje în afara bulei.</p>
         </div>
-        <span id="pending-count-pill" class="badge badge-warn" style="font-size:.9rem;padding:6px 14px;">3 cazuri în așteptare</span>
+        <span id="pending-count-pill" class="badge badge-warn" style="font-size:.9rem;padding:6px 14px;">0 cazuri în așteptare</span>
+      </section>
+
+      <section class="card">
+        <label for="review-quiz-select">Test</label>
+        <select id="review-quiz-select"></select>
       </section>
 
       <div id="review-list-container"></div>
+
+      <section class="card" id="appeals-section" style="display:none;">
+        <h2 class="card-title">Contestații deschise</h2>
+        <p class="card-desc">Studentul indică întrebarea și motivul. Acceptarea poate schimba răspunsul înregistrat; nota se recalculează automat.</p>
+        <div id="appeals-container"></div>
+      </section>
+
+      <section class="card" id="rejected-section" style="display:none;">
+        <h2 class="card-title">Pagini respinse cu motiv</h2>
+        <p class="card-desc">Pagini care nu au fost notate: foaie goală, repere lipsă, cod QR ilizibil sau foaie scanată de două ori. Rescanează-le după corectare.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Lot</th>
+                <th>Pagina</th>
+                <th>Motiv</th>
+                <th>Imagine</th>
+              </tr>
+            </thead>
+            <tbody id="rejected-tbody"></tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="card" id="resolved-section" style="display:none;">
         <h2 class="card-title">Decizii confirmate recent</h2>
@@ -66,7 +95,7 @@
       <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
     </div>
   </footer>
-  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/api.js"></script>
   <script src="../JS/ui.js"></script>
 </body>
 </html>

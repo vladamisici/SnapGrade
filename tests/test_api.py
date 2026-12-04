@@ -147,3 +147,18 @@ def test_validation(client):
     assert dup.status_code == 409
     login = client.post("/api/auth/login", json={"email": "prof@uvt.ro", "password": "gresita123"})
     assert login.status_code == 401
+
+
+def test_dashboard_and_frontend(client):
+    prof, course, quiz = setup_quiz(client)
+    client.post(f"/api/quizzes/{quiz['id']}/sheets", headers=prof, json={"mode": "round_robin"})
+    d = client.get("/api/dashboard", headers=prof).json()
+    assert d["kpi"]["quizzes"] == 1 and d["kpi"]["results"] == 0
+    assert d["quizzes"][0]["students"] == 3 and d["quizzes"][0]["sheets"] == 3
+    assert d["courses"][0]["students"] == 3
+    student = auth(client, "ana@e-uvt.ro")
+    assert client.get("/api/dashboard", headers=student).json()["quizzes"] == []
+    root = client.get("/", follow_redirects=False)
+    assert root.status_code in (302, 307) and root.headers["location"].endswith("login.html")
+    page = client.get("/app/HTML/dashboard.html")
+    assert page.status_code == 200 and "api.js" in page.text

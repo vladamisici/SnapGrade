@@ -10,6 +10,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY omr ./omr
+COPY bench ./bench
+COPY Frontend ./Frontend
 
 ENV SNAPGRADE_STORAGE_DIR=/data
 EXPOSE 8000

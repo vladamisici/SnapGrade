@@ -25,8 +25,8 @@ class Settings(BaseSettings):
     review_threshold: float = 0.5
 
     cors_origins: list[str] = []
-    # Jinja2 templates and static files written on the frontend branch.
-    web_dir: Path = Path("./web")
+    # The frontend branch's static site (HTML/, CSS/, JS/, MEDIA/), served under /app.
+    frontend_dir: Path = Path("./Frontend")
 
 
 @lru_cache

@@ -1,4 +1,5 @@
-# docker compose up --build    -> API on http://localhost:8000 (docs at /docs)
+# docker compose up --build    -> app on http://localhost:8000 (API docs at /docs)
+# demo data: docker compose exec api python -m app.demo --reset
 services:
   db:
     image: postgres:17
@@ -29,8 +30,6 @@ services:
       SNAPGRADE_REDIS_URL: redis://redis:6379/0
     volumes:
       - files:/data
-      # The frontend branch's pages, served by FastAPI when present.
-      - ./web:/srv/web:ro
     ports:
       - "8000:8000"
     depends_on:
