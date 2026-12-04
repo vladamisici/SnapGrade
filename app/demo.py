@@ -1,24 +1,27 @@
 """Demo data for presenting SnapGrade:  python -m app.demo --reset
 
-Creates a teacher, a course with students, a quiz with variants A and B, the printable
-sheets, and one scanned batch already graded (with the cases worth showing: a double mark,
-an erasure, a circled bubble, a faint pencil sheet, a blank sheet that is rejected) plus a
-student appeal. A second scanned PDF is written for uploading live during the demo.
+Creates a teacher, a course with 25 students, a quiz with variants A and B, the printable
+sheets, one scanned batch already graded (a double mark, an erasure, a circled bubble, a faint
+pencil sheet, a blank sheet that is rejected) plus a student appeal, and four more scanned
+batches to upload live, each showing something different (see LOTS below).
 
-Everything is written to demo_out/ (not committed). --reset wipes the database and storage
-first: never run it against real data.
+Everything is written to demo_out/ (not committed), with a guide to the lots in
+demo_out/CE-CONTINE-FIECARE-LOT.txt. --reset wipes the database and storage first: never run
+it against real data.
 """
 from __future__ import annotations
 
 import argparse
 import random
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
 from sqlalchemy import select
 
-from bench.synthetic import _draw_mark, to_pdf
+from bench.synthetic import Scenario, _draw_mark, degrade, to_pdf
 from omr import layout as L
 from omr.reader import pdf_pages
 from omr.sheet_pdf import SheetSpec, render_sheets
@@ -34,6 +37,7 @@ TEACHER_EMAIL = "profesor@snapgrade.demo"
 TEACHER_PASSWORD = "Profesor#2026"
 STUDENT_PASSWORD = "Student#2026"
 STUDENTS = [
+    # lot 1 (graded by this script) and lot 2
     ("ana.ionescu@e-uvt.ro", "Ana Ionescu"),
     ("bogdan.pop@e-uvt.ro", "Bogdan Pop"),
     ("cristina.stan@e-uvt.ro", "Cristina Stan"),
@@ -42,11 +46,79 @@ STUDENTS = [
     ("florin.serban@e-uvt.ro", "Florin Șerban"),
     ("gabriela.tudor@e-uvt.ro", "Gabriela Tudor"),
     ("horia.munteanu@e-uvt.ro", "Horia Munteanu"),
+    ("ioana.dumitrescu@e-uvt.ro", "Ioana Dumitrescu"),
+    ("ion.vasilescu@e-uvt.ro", "Ion Vasilescu"),
+    ("laura.constantin@e-uvt.ro", "Laura Constantin"),
+    # lot 3
+    ("mihai.georgescu@e-uvt.ro", "Mihai Georgescu"),
+    ("andreea.popa@e-uvt.ro", "Andreea Popa"),
+    ("radu.stoica@e-uvt.ro", "Radu Stoica"),
+    ("simona.matei@e-uvt.ro", "Simona Matei"),
+    ("tudor.neagu@e-uvt.ro", "Tudor Neagu"),
+    # lot 4
+    ("vlad.ene@e-uvt.ro", "Vlad Ene"),
+    ("teodora.lungu@e-uvt.ro", "Teodora Lungu"),
+    ("paul.barbu@e-uvt.ro", "Paul Barbu"),
+    ("irina.nistor@e-uvt.ro", "Irina Nistor"),
+    ("sorin.oprea@e-uvt.ro", "Sorin Oprea"),
+    # lot 5
+    ("alexandru.dobre@e-uvt.ro", "Alexandru Dobre"),
+    ("diana.moldovan@e-uvt.ro", "Diana Moldovan"),
+    ("cosmin.rusu@e-uvt.ro", "Cosmin Rusu"),
+    ("bianca.ilie@e-uvt.ro", "Bianca Ilie"),
 ]
 KEY_A = "ACBDABCDACBADCBADCAB"
 KEY_B = "DBCADCBADBCADBCADCBA"
 DPI = 200
 OUT = Path("demo_out")
+
+# The scanners the lots are "scanned" with.
+FLATBED = Scenario("flatbed", "", dpi=DPI, angle=1.5, noise=3, jpeg=85)
+PHONE = Scenario("phone", "", dpi=DPI, perspective=0.045, shadow=0.4, vignette=0.35, blur=0.7, noise=5, jpeg=70)
+
+
+@dataclass
+class Page:
+    """One page of a lot: whose sheet, what is marked on it, and how it is scanned."""
+    student: int                 # index in STUDENTS
+    case: str                    # see plan_for
+    scanner: Scenario | None = None  # None: the flatbed
+    special: str = ""            # "upside_down" | "cover3" | "cover2"
+    what: str = ""               # one line for the presenter guide
+
+
+LOTS = [
+    ("lot2-scanner-foi-bune.pdf",
+     "Scaner, foi completate corect: totul se notează automat.",
+     [Page(6, "clean", what="Gabriela Tudor: foaia ei din lotul 1 era goală; acum e completată și se notează"),
+      Page(7, "clean", what="Horia Munteanu: foaie curată"),
+      Page(8, "clean", what="Ioana Dumitrescu: foaie curată"),
+      Page(9, "pencil", what="Ion Vasilescu: completată cu creion, se citește la fel de bine"),
+      Page(10, "clean", what="Laura Constantin: foaie curată")]),
+    ("lot3-poze-telefon.pdf",
+     "Foi fotografiate cu telefonul: perspectivă, umbră, fundal de birou. Se aliniază după repere și se notează.",
+     [Page(11, "clean", PHONE, what="Mihai Georgescu: poză din unghi, cu umbră"),
+      Page(12, "clean", PHONE, what="Andreea Popa: poză din unghi, cu umbră"),
+      Page(13, "pencil", PHONE, what="Radu Stoica: creion + poză cu telefonul"),
+      Page(14, "clean", PHONE, what="Simona Matei: poză din unghi, cu umbră"),
+      Page(15, "double", PHONE, what="Tudor Neagu: bulă dublă la întrebarea 5 -> merge la verificare")]),
+    ("lot4-marcaje-dificile.pdf",
+     "Studenți care nu umplu bulele cum trebuie. Ce e clar se notează, ce e nesigur ajunge în coada de verificare.",
+     [Page(16, "ticks", what="Vlad Ene: bife în loc de bule umplute la 4 întrebări -> verificare"),
+      Page(17, "faint", what="Teodora Lungu: creion foarte slab pe toată foaia -> se notează automat"),
+      Page(18, "dots", what="Paul Barbu: doar un punct în bulă la câteva întrebări -> verificare"),
+      Page(19, "circles", what="Irina Nistor: încercuiește răspunsurile în loc să le umple -> verificare"),
+      Page(20, "messy", what="Sorin Oprea: ștersături și bule duble -> verificare")]),
+    ("lot5-probleme-respinse.pdf",
+     "Pagini cu probleme: unele se recuperează automat, altele sunt respinse cu motiv, nu notate greșit.",
+     [Page(0, "clean", what="Ana Ionescu scanată a doua oară -> respinsă: foaia a fost deja scanată"),
+      Page(21, "clean", special="cover3", what="Alexandru Dobre: trei colțuri acoperite -> respinsă: repere lipsă"),
+      Page(22, "blank", what="Diana Moldovan: foaie necompletată -> respinsă: foaie goală"),
+      Page(23, "clean", special="upside_down", what="Cosmin Rusu: foaie scanată cu susul în jos -> se notează normal"),
+      Page(24, "clean", special="cover2", what="Bianca Ilie: două colțuri acoperite -> se aliniază din celelalte două")]),
+]
+
+Plan = list[list[tuple[str, int]]]  # per question: the marks drawn on it, as (kind, option)
 
 
 def _reset() -> None:
@@ -65,9 +137,6 @@ def _user(db, email: str, name: str, role: str, password: str) -> User:
     return user
 
 
-Plan = list[list[tuple[str, int]]]  # per question: the marks drawn on it, as (kind, option)
-
-
 def _fill(page: np.ndarray, quiz: Quiz, plan: Plan, ink: int, rng: random.Random) -> np.ndarray:
     img = page.copy()
     grid = L.bubble_layout(quiz.num_questions, quiz.num_options)
@@ -80,20 +149,6 @@ def _fill(page: np.ndarray, quiz: Quiz, plan: Plan, ink: int, rng: random.Random
     return img
 
 
-def _scan(images: list[np.ndarray], rng: random.Random) -> bytes:
-    """A flatbed scan: slight skew, a little noise."""
-    import cv2
-
-    out = []
-    for img in images:
-        h, w = img.shape
-        m = cv2.getRotationMatrix2D((w / 2, h / 2), rng.uniform(-1.5, 1.5), 1.0)
-        rotated = cv2.warpAffine(img.astype(np.float32), m, (w, h), borderValue=255)
-        noisy = rotated + np.random.default_rng(rng.randrange(1 << 30)).normal(0, 3, rotated.shape)
-        out.append(np.clip(noisy, 0, 255).astype(np.uint8))
-    return to_pdf(out, DPI, jpeg=85)
-
-
 def plan_for(key: list[int], case: str, rng: random.Random) -> Plan:
     """What a student marks: mostly right, a few wrong, plus the case this student shows off."""
     if case == "blank":
@@ -102,13 +157,50 @@ def plan_for(key: list[int], case: str, rng: random.Random) -> Plan:
     for k in key:
         answer = k if rng.random() < 0.75 else rng.choice([o for o in range(4) if o != k])
         plan.append([("full", answer)])
+    other = lambda q, d: (key[q] + d) % 4  # noqa: E731
     if case == "double":      # two bubbles filled on question 5
-        plan[4] = [("full", key[4]), ("full", (key[4] + 1) % 4)]
+        plan[4] = [("full", key[4]), ("full", other(4, 1))]
     elif case == "erasure":   # question 3: first answer rubbed out, the right one filled
-        plan[2] = [("erased", (key[2] + 2) % 4), ("full", key[2])]
+        plan[2] = [("erased", other(2, 2)), ("full", key[2])]
     elif case == "circled":   # question 8: the answer circled instead of filled
         plan[7] = [("ring", key[7])]
+    elif case == "ticks":
+        for q in (1, 6, 11, 16):
+            plan[q] = [("check", key[q])]
+    elif case == "dots":
+        for q in (3, 9, 14):
+            plan[q] = [("dot", key[q])]
+        plan[18] = [("partial", key[18])]
+    elif case == "circles":
+        for q in (2, 8, 13):
+            plan[q] = [("ring", key[q])]
+        plan[17] = [("cross", key[17])]
+    elif case == "messy":
+        plan[0] = [("erased", other(0, 1)), ("full", key[0])]
+        plan[5] = [("erased", other(5, 3)), ("full", key[5])]
+        plan[10] = [("full", key[10]), ("full", other(10, 2))]
+        plan[15] = [("scribble", key[15])]
     return plan
+
+
+def _ink(case: str, rng: random.Random) -> int:
+    if case == "faint":
+        return rng.randint(160, 180)
+    if case == "pencil":
+        return rng.randint(130, 160)
+    return rng.randint(20, 50)
+
+
+def _scan_page(img: np.ndarray, page: Page, rng: random.Random, nrng: np.random.Generator) -> np.ndarray:
+    sc = page.scanner or FLATBED
+    if page.special == "cover3":
+        sc = Scenario("cover3", "", dpi=DPI, angle=1.0, noise=3, cover_markers=3)
+    elif page.special == "cover2":
+        sc = Scenario("cover2", "", dpi=DPI, angle=1.0, noise=3, cover_markers=2)
+    out = degrade(img, sc, rng, nrng)
+    if page.special == "upside_down":
+        out = cv2.rotate(out, cv2.ROTATE_180)
+    return out
 
 
 def main() -> None:
@@ -120,6 +212,7 @@ def main() -> None:
     init_db()
     OUT.mkdir(exist_ok=True)
     rng = random.Random(2026)
+    nrng = np.random.default_rng(2026)
 
     with SessionLocal() as db:
         if db.scalar(select(Course).where(Course.code == "TW-DEMO")):
@@ -141,10 +234,10 @@ def main() -> None:
         quiz.variants = [Variant(label="A", answer_key=to_idx(KEY_A)), Variant(label="B", answer_key=to_idx(KEY_B))]
         db.add(quiz)
         db.flush()
+        # One sheet per student, in list order, variants alternating.
         sheets = []
-        for i, s in enumerate(sorted(students, key=lambda u: (u.name, u.id))):
-            sheet = Sheet(quiz_id=quiz.id, variant_id=quiz.variants[i % 2].id, student_id=s.id,
-                          code=f"DEMO{i + 1:04d}")
+        for i, s in enumerate(students):
+            sheet = Sheet(quiz_id=quiz.id, variant_id=quiz.variants[i % 2].id, student_id=s.id, code=f"DEMO{i + 1:04d}")
             db.add(sheet)
             sheets.append(sheet)
         db.flush()
@@ -153,17 +246,15 @@ def main() -> None:
                            quiz.num_questions, quiz.num_options) for sh in sheets]
         sheets_pdf = render_sheets(specs)
         (OUT / "foi-de-raspuns.pdf").write_bytes(sheets_pdf)
-        pages = list(pdf_pages(sheets_pdf, dpi=DPI))
+        blank_pages = list(pdf_pages(sheets_pdf, dpi=DPI))
 
-        cases = ["clean", "double", "erasure", "circled", "pencil", "clean", "blank", "clean"]
-        filled = []
-        for sh, page, case in zip(sheets, pages, cases):
-            plan = plan_for(sh.variant.answer_key, case, rng)
-            ink = rng.randint(140, 165) if case == "pencil" else rng.randint(20, 50)
-            filled.append(_fill(page, quiz, plan, ink, rng))
+        def filled(i: int, case: str) -> np.ndarray:
+            return _fill(blank_pages[i], quiz, plan_for(sheets[i].variant.answer_key, case, rng), _ink(case, rng), rng)
 
-        # Lot 1 (graded now): the first seven sheets, the blank one included.
-        lot1 = _scan(filled[:7], rng)
+        # Lot 1, graded now: the first seven students, one of them handing in a blank sheet.
+        lot1_cases = ["clean", "double", "erasure", "circled", "pencil", "clean", "blank"]
+        lot1_images = [filled(i, c) for i, c in enumerate(lot1_cases)]
+        lot1 = to_pdf([degrade(img, FLATBED, rng, nrng) for img in lot1_images], DPI, FLATBED.jpeg)
         batch = ScanBatch(quiz_id=quiz.id, uploaded_by=teacher.id, filename="sesiune-tw-lot1.pdf", file_path="")
         db.add(batch)
         db.flush()
@@ -171,12 +262,17 @@ def main() -> None:
         path.write_bytes(lot1)
         batch.file_path = str(path)
         db.commit()
-        batch_id = batch.id
-        quiz_id = quiz.id
-        # Lot 2 (upload it live): the last student, plus the one whose sheet came in blank, refilled.
-        refill = _fill(pages[6], quiz, plan_for(sheets[6].variant.answer_key, "clean", rng), 35, rng)
-        (OUT / "scan-lot2-de-incarcat-live.pdf").write_bytes(_scan([refill, filled[7]], rng))
-        (OUT / "scan-lot1.pdf").write_bytes(lot1)
+        batch_id, quiz_id = batch.id, quiz.id
+        (OUT / "lot1-deja-incarcat.pdf").write_bytes(lot1)
+
+        # Lots 2-5, to upload live. Ana's page in lot 5 is her lot-1 sheet scanned again.
+        for filename, _, pages in LOTS:
+            images = []
+            for p in pages:
+                img = lot1_images[0] if (p.student == 0 and filename.startswith("lot5")) else filled(p.student, p.case)
+                images.append(_scan_page(img, p, rng, nrng))
+            (OUT / filename).write_bytes(to_pdf(images, DPI, 80))
+
         (OUT / "studenti.csv").write_text("email,nume\n" + "".join(f"{e},{n}\n" for e, n in STUDENTS), encoding="utf-8")
 
     process_batch(batch_id)
@@ -190,19 +286,30 @@ def main() -> None:
             db.add(Appeal(result_id=result.id, student_id=ana.id, question=wrong,
                           message="Am completat clar altă variantă; cred că a fost citită greșit. Vă rog să reverificați."))
             db.commit()
-        pages = db.scalars(select(ScanBatch).where(ScanBatch.id == batch_id)).one().pages
-        summary = {s: sum(p.status == s for p in pages) for s in ("graded", "needs_review", "rejected")}
+        lot1_pages = db.scalars(select(ScanBatch).where(ScanBatch.id == batch_id)).one().pages
+        summary = {s: sum(p.status == s for p in lot1_pages) for s in ("graded", "needs_review", "rejected")}
+
+    guide = ["SnapGrade — loturile demo, în ordinea în care merită încărcate",
+             "Le încarci din Dashboard, secțiunea 4, cu testul „Tehnologii Web — Test parțial” selectat.", "",
+             "lot1-deja-incarcat.pdf (NU îl încărca: e deja corectat de comanda demo)",
+             f"  {len(lot1_pages)} pagini: {summary['graded']} notate, {summary['needs_review']} de verificat "
+             f"(bulă dublă, ștersătură, bulă încercuită), {summary['rejected']} respinsă (foaie goală).", ""]
+    for filename, about, pages in LOTS:
+        guide += [filename, f"  {about}"] + [f"  - pagina {n}: {p.what}" for n, p in enumerate(pages, 1)] + [""]
+    guide += ["foi-de-raspuns.pdf: foile goale de tipărit, câte una pe student (25), variante A/B.",
+              "studenti.csv: lista de studenți, ca exemplu pentru importul dintr-un curs nou.",
+              "După un lot, deschide Note & Export CSV și dă click pe un student ca să vezi foaia cu răspunsurile marcate."]
+    (OUT / "CE-CONTINE-FIECARE-LOT.txt").write_text("\n".join(guide) + "\n", encoding="utf-8")
 
     print(f"""
 Date demo create.
-  Lot 1: {len(pages)} pagini -> {summary['graded']} notate, {summary['needs_review']} de verificat, {summary['rejected']} respinse
-  Fișiere în {OUT.resolve()}:
-    foi-de-raspuns.pdf               foile de tipărit (8 studenți, variante A/B)
-    scan-lot2-de-incarcat-live.pdf   îl încarci din Dashboard în timpul prezentării
-    studenti.csv                     exemplu de listă pentru import
+  Lot 1 (deja corectat): {len(lot1_pages)} pagini -> {summary['graded']} notate, {summary['needs_review']} de verificat, {summary['rejected']} respinse
+  Loturi de încărcat live în {OUT.resolve()}:
+    {chr(10).join('    ' + f for f, _, _ in LOTS).strip()}
+  Ce conține fiecare: {OUT / 'CE-CONTINE-FIECARE-LOT.txt'}
   Conturi: profesor {TEACHER_EMAIL}, studenți cu emailurile din studenti.csv
   Parolele sunt în app/demo.py (TEACHER_PASSWORD, STUDENT_PASSWORD).
-  Pornește serverul: uvicorn app.main:app  ->  http://localhost:8000
+  Pornește serverul: python -m uvicorn app.main:app  ->  http://localhost:8000
 """)
 
 
