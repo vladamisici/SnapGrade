@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Student — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body data-page="student">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+        </a>
+        <a href="grades.html">Note &amp; Export CSV</a>
+        <a href="student_portal.html" class="active">Portal Student</a>
+        <a href="assistant.html">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1>Portal Student — Lucrare scanată &amp; Contestații</h1>
+          <p class="page-subtitle">Transparență completă: verifică foaia scanată, răspunsurile detectate față de barem și depune contestații punctuale.</p>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div>
+              <h2 class="card-title" id="student-quiz-title">Tehnologii Web — Test parțial</h2>
+              <p style="font-size:.88rem;color:var(--text-muted);" id="student-meta"></p>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:.78rem;color:var(--text-muted);text-transform:uppercase;">Nota obținută</div>
+              <div class="mono" id="student-grade-value" style="font-size:1.9rem;font-weight:800;color:var(--ok-text);">10.00 / 10</div>
+            </div>
+          </div>
+
+          <figure class="sheet-preview-box">
+            <img src="../MEDIA/foaie-scanata-demo.svg" alt="Previzualizare foaie grilă scanată OMR">
+            <figcaption style="font-size:.8rem;color:var(--text-muted);margin-top:8px;">
+              Previzualizare foaie scanată cu reperi de aliniere și cod QR detectat automat
+            </figcaption>
+          </figure>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Răspuns citit OMR</th>
+                  <th>Barem oficial</th>
+                  <th>Încredere</th>
+                  <th>Rezultat</th>
+                </tr>
+              </thead>
+              <tbody id="student-answers-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Depune o contestație</h2>
+          <p class="card-desc">Dacă observi o discrepanță pe lucrarea scanată, indică numărul întrebării și motivația.</p>
+
+          <form id="contestation-form">
+            <input type="hidden" id="cont-submission-id" value="SUB-INIT-01">
+            <div class="form-group">
+              <label for="cont-student-name">Nume student</label>
+              <input type="text" id="cont-student-name" placeholder="Nume și prenume" required>
+            </div>
+            <div class="form-group">
+              <label for="cont-student-email">Adresă de email</label>
+              <input type="email" id="cont-student-email" placeholder="nume@exemplu.ro" required>
+            </div>
+            <div class="form-group">
+              <label for="cont-question">Numărul întrebării contestate</label>
+              <input type="number" id="cont-question" min="1" max="50" value="3" required>
+            </div>
+            <div class="form-group">
+              <label for="cont-message">Descrierea contestației</label>
+              <textarea id="cont-message" rows="3" placeholder="Explică clar ce trebuie reverificat la această întrebare..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Trimite contestația</button>
+            <div id="contestation-alert" class="alert-box" role="alert"></div>
+          </form>
+
+          <hr style="margin:22px 0;border:none;border-top:1px solid var(--border-color);">
+          <h3 style="font-size:1rem;color:var(--sg-navy);margin-bottom:10px;">Contestații înregistrate</h3>
+          <div id="contestations-list"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/ui.js"></script>
+</body>
+</html>

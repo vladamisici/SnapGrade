@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Înregistrare — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+  <link rel="stylesheet" href="../CSS/auth.css">
+</head>
+<body class="auth-page">
+  <main class="card register-card">
+    <h1 style="color:var(--sg-navy);font-size:1.55rem;">Creare cont SnapGrade</h1>
+    <p class="card-desc">Creează un cont nou pentru a gestiona sau vizualiza evaluările grilă în SnapGrade.</p>
+
+    <form id="registerForm" novalidate>
+      <div class="two-col">
+        <div class="form-group">
+          <label for="reg-username">Nume complet</label>
+          <input type="text" id="reg-username" placeholder="ex: Popescu Andrei" required>
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Adresă de email</label>
+          <input type="email" id="reg-email" placeholder="nume@exemplu.ro" required>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="form-group">
+          <label for="reg-password">Parolă</label>
+          <input type="password" id="reg-password" placeholder="Minim 7 caractere (Aa1!)" required>
+        </div>
+        <div class="form-group">
+          <label for="reg-confirm">Confirmă parola</label>
+          <input type="password" id="reg-confirm" placeholder="Repetă parola" required>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="form-group">
+          <label for="reg-role">Tip cont</label>
+          <select id="reg-role">
+            <option value="profesor">Profesor titular</option>
+            <option value="tutore">Tutore / Asistent</option>
+            <option value="student">Student</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="reg-dob">Data nașterii</label>
+          <input type="date" id="reg-dob">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Gen</label>
+        <div class="checkbox-grid">
+          <label class="checkbox-item"><input type="radio" name="gender" value="F" checked> Feminin</label>
+          <label class="checkbox-item"><input type="radio" name="gender" value="M"> Masculin</label>
+          <label class="checkbox-item"><input type="radio" name="gender" value="O"> Altul</label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Discipline de interes</label>
+        <div class="checkbox-grid">
+          <label class="checkbox-item"><input type="checkbox" name="courses" value="TW" checked> Tehnologii Web</label>
+          <label class="checkbox-item"><input type="checkbox" name="courses" value="BD"> Baze de Date</label>
+          <label class="checkbox-item"><input type="checkbox" name="courses" value="SO"> Sisteme de Operare</label>
+          <label class="checkbox-item"><input type="checkbox" name="courses" value="RC"> Rețele de Calculatoare</label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="reg-avatar">Fotografie profil (opțional)</label>
+        <input type="file" id="reg-avatar" accept="image/*">
+      </div>
+
+      <div style="display:flex;gap:12px;justify-content:space-between;margin-top:12px;flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary">Creează cont</button>
+        <div style="display:flex;gap:10px;">
+          <button type="reset" class="btn btn-outline">Resetează</button>
+          <a href="login.html" class="btn btn-outline">Înapoi la Login</a>
+        </div>
+      </div>
+
+      <div id="register-alert" class="alert-box" role="alert"></div>
+    </form>
+  </main>
+
+  <script src="../JS/auth.js"></script>
+</body>
+</html>

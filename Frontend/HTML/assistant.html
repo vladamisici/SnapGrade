@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistent — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body data-page="assistant">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+        </a>
+        <a href="grades.html">Note &amp; Export CSV</a>
+        <a href="student_portal.html">Portal Student</a>
+        <a href="assistant.html" class="active">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1>Asistent interactiv SnapGrade</h1>
+          <p class="page-subtitle">Ghid rapid pentru profesori și studenți (inspirat din modulul Chatbot JS — Lab 4).</p>
+        </div>
+      </section>
+
+      <section class="card" style="max-width:780px;">
+        <div id="chat-container" class="chat-box" aria-live="polite"></div>
+        <form id="chat-form" class="chat-form">
+          <label for="user-input" class="sr-only">Întrebarea ta</label>
+          <input type="text" id="user-input" placeholder="Ex: Cum funcționează upload PDF sau coada de verificare?" autocomplete="off">
+          <button type="submit" class="btn btn-primary">Trimite</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/ui.js"></script>
+  <script src="../JS/assistant.js"></script>
+</body>
+</html>

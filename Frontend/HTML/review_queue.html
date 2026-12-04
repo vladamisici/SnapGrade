@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Coadă de verificare OMR — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body data-page="review">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html" class="active">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+        </a>
+        <a href="grades.html">Note &amp; Export CSV</a>
+        <a href="student_portal.html">Portal Student</a>
+        <a href="assistant.html">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1>Coadă de verificare OMR</h1>
+          <p class="page-subtitle">Profesorul confirmă cu un singur click doar bulele cu scor de încredere scăzut (&lt; 85%) sau lucrările respinse.</p>
+        </div>
+        <span id="pending-count-pill" class="badge badge-warn" style="font-size:.9rem;padding:6px 14px;">3 cazuri în așteptare</span>
+      </section>
+
+      <div id="review-list-container"></div>
+
+      <section class="card" id="resolved-section" style="display:none;">
+        <h2 class="card-title">Decizii confirmate recent</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Întrebare</th>
+                <th>Decizie profesor</th>
+                <th>Motiv inițial</th>
+              </tr>
+            </thead>
+            <tbody id="resolved-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/ui.js"></script>
+</body>
+</html>

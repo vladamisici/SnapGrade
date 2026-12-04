@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body data-page="dashboard">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html" class="active">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+        </a>
+        <a href="grades.html">Note &amp; Export CSV</a>
+        <a href="student_portal.html">Portal Student</a>
+        <a href="assistant.html">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1>Panou Profesor — Evaluare OMR</h1>
+          <p class="page-subtitle">Încarcă PDF-ul scanat al sesiunii, gestionează baremele și monitorizează coada de verificare.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a href="review_queue.html" class="btn btn-gold">Coadă verificare (<span id="cta-review-count">3</span>)</a>
+          <button type="button" id="reset-demo-btn" class="btn btn-outline">Resetează datele demo</button>
+        </div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Indicatori cheie">
+        <article class="kpi-card">
+          <div class="kpi-label">Teste configurate</div>
+          <div class="kpi-value mono" id="kpi-quizzes">2</div>
+          <div class="kpi-note">Cu bareme grilă și variante A/B</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Lucrări procesate</div>
+          <div class="kpi-value mono" id="kpi-submissions">5</div>
+          <div class="kpi-note" id="kpi-rejected-note">1 respinsă cu motiv explicit</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">În coada de verificare</div>
+          <div class="kpi-value mono" style="color:var(--warn-text);" id="kpi-pending">3</div>
+          <div class="kpi-note">Scor de încredere &lt; 85% sau bule duble</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Media generală (1–10)</div>
+          <div class="kpi-value mono" style="color:var(--ok-text);" id="kpi-avg">8.43</div>
+          <div class="kpi-note" id="kpi-pass-note">Promovabilitate: 100%</div>
+        </article>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2 class="card-title">1. Încărcare PDF scanat în masă (OMR)</h2>
+          <p class="card-desc">
+            Selectează testul și trage un fișier PDF cu foile scanate. În acest prototip frontend, rezultatul OMR este simulat local în browser (gata de conectat la <code>POST /api/upload-pdf</code>).
+          </p>
+
+          <form id="upload-pdf-form">
+            <div class="form-group">
+              <label for="quiz-select">Test și barem asociat</label>
+              <select id="quiz-select" required></select>
+            </div>
+
+            <div class="form-group">
+              <div id="pdf-dropzone" class="dropzone" tabindex="0">
+                <div class="dropzone-icon">📄</div>
+                <p><strong>Trage fișierul PDF aici</strong> sau apasă pentru a alege un fișier</p>
+                <p style="font-size:.82rem;color:var(--text-muted);margin-top:4px;">
+                  Acceptă PDF multi-pagină cu foi cod QR (test · variantă · student)
+                </p>
+                <div id="selected-file-label" class="dropzone-file"></div>
+                <input type="file" id="pdf-file-input" accept=".pdf" class="sr-only">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width:100%;">Rulează evaluarea OMR (Demo UI)</button>
+            <div id="upload-alert" class="alert-box" role="alert"></div>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">2. Creează test și barem grilă</h2>
+          <p class="card-desc">Definește rapid un test nou și salvează baremul corect în starea locală a aplicației.</p>
+
+          <form id="create-quiz-form">
+            <div class="form-group">
+              <label for="quiz-title">Titlu test</label>
+              <input type="text" id="quiz-title" placeholder="ex: Tehnologii Web — Colocviu Final" required>
+            </div>
+            <div class="form-group">
+              <label for="quiz-course">Curs / Grupă</label>
+              <input type="text" id="quiz-course" placeholder="ex: Tehnologii Web (ID, Anul III)" required>
+            </div>
+            <div class="form-group">
+              <label for="quiz-key">Barem corect (separate prin virgulă: A, B, C, D)</label>
+              <input type="text" id="quiz-key" class="mono" value="A,C,B,D,A,B,C,D" required>
+            </div>
+            <button type="submit" class="btn btn-outline" style="width:100%;">Salvează test și barem</button>
+            <div id="quiz-alert" class="alert-box" role="alert"></div>
+          </form>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2 class="card-title">Istoric job-uri OMR procesate recent</h2>
+        <p class="card-desc">Monitorizarea loturilor PDF trimise către worker-ul OMR.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Job ID</th>
+                <th>Fișier PDF</th>
+                <th>Foi procesate</th>
+                <th>Trimise la verificare</th>
+                <th>Data</th>
+              </tr>
+            </thead>
+            <tbody id="recent-jobs-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/ui.js"></script>
+</body>
+</html>
