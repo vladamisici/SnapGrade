@@ -177,3 +177,10 @@ def test_result_layout_lines_up_with_answers(client):
     detail = client.get(f"/api/results/{rid}", headers=prof).json()
     assert all("reviewed_by" in a for a in detail["answers"])
     assert client.get("/app/HTML/lucrare.html").status_code == 200
+
+
+def test_missing_course_says_so(client):
+    prof, course, quiz = setup_quiz(client)
+    r = client.post("/api/courses/999/students/import", headers=prof,
+                    files={"file": ("s.csv", "email,name\nx@e-uvt.ro,X\n", "text/csv")})
+    assert r.status_code == 404 and "nu mai există" in r.json()["detail"]

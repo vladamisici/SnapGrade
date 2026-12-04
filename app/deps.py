@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import CourseMember, Quiz, Result, User
+from .models import Course, CourseMember, Quiz, Result, User
 from .security import read_token
 
 COOKIE_NAME = "snapgrade_token"
@@ -37,6 +37,9 @@ def course_role(db: Session, course_id: int, user: User) -> str | None:
 
 
 def require_course_staff(db: Session, course_id: int, user: User, teacher_only: bool = False) -> str:
+    if db.get(Course, course_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND,
+                            "Cursul nu mai există (poate datele au fost resetate). Reîncarcă pagina.")
     role = course_role(db, course_id, user)
     allowed = {"teacher"} if teacher_only else STAFF_ROLES
     if role not in allowed:
