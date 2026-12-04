@@ -1,0 +1,62 @@
+# docker compose up --build    -> API on http://localhost:8000 (docs at /docs)
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: snapgrade
+      POSTGRES_PASSWORD: snapgrade
+      POSTGRES_DB: snapgrade
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U snapgrade"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redisdata:/data
+
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SNAPGRADE_DATABASE_URL: postgresql+psycopg://snapgrade:snapgrade@db:5432/snapgrade
+      SNAPGRADE_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - files:/data
+      # The frontend branch's pages, served by FastAPI when present.
+      - ./web:/srv/web:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SNAPGRADE_DATABASE_URL: postgresql+psycopg://snapgrade:snapgrade@db:5432/snapgrade
+      SNAPGRADE_REDIS_URL: redis://redis:6379/0
+    volumes:
+      - files:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+volumes:
+  pgdata:
+  redisdata:
+  files:
