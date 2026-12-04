@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autentificare — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+  <link rel="stylesheet" href="../CSS/auth.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <section class="auth-form-pane">
+      <h1 style="color:var(--sg-navy);font-size:1.65rem;">Autentificare SnapGrade</h1>
+      <p style="color:var(--text-muted);font-size:.9rem;margin:4px 0 18px;">
+        Intră în contul tău pentru a accesa platforma de evaluare OMR.
+      </p>
+
+      <div class="role-switch" role="group" aria-label="Selectare rol">
+        <button type="button" class="role-chip active" data-role="profesor">Profesor / Tutore</button>
+        <button type="button" class="role-chip" data-role="student">Student</button>
+      </div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="email">Adresă de email</label>
+          <input type="email" id="email" placeholder="profesor@exemplu.ro" autocomplete="off" required>
+        </div>
+
+        <div class="form-group">
+          <label for="password">Parolă</label>
+          <input type="password" id="password" placeholder="Minim 7 caractere (Aa1!)" autocomplete="off" required>
+        </div>
+
+        <button type="submit" class="btn btn-gold" style="width:100%;padding:12px;">Autentificare</button>
+
+        <div id="login-alert" class="alert-box" role="alert"></div>
+
+        <p style="margin-top:16px;font-size:.88rem;color:var(--text-muted);text-align:center;">
+          Nu ai cont încă? <a href="register.html">Înregistrează-te</a> ·
+          <a href="dashboard.html">Intră direct în Dashboard</a>
+        </p>
+      </form>
+    </section>
+
+    <aside class="auth-info-pane">
+      <div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px;">
+          <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" style="width:42px;height:42px;border-radius:10px;">
+          <span class="badge" style="background:rgba(244,185,66,.2);color:var(--sg-gold);">
+            SnapGrade · Evaluare OMR
+          </span>
+        </div>
+        <h2>Corectură automată și verificabilă pentru teste grilă</h2>
+        <p style="opacity:.86;font-size:.92rem;">
+          Încarci un singur PDF cu lucrările scanate, verifici doar bulele incerte și exporți notele pe scara 1–10.
+        </p>
+
+        <ul class="auth-feature-list">
+          <li><span>✔</span> <span>Scanare în masă cu identificare automată prin cod QR (test · variantă · student)</span></li>
+          <li><span>✔</span> <span>Scor de încredere per întrebare și coadă de verificare cu 1 click</span></li>
+          <li><span>✔</span> <span>Portal student cu foaia scanată și flux de contestații</span></li>
+        </ul>
+      </div>
+
+      <p style="font-size:.8rem;opacity:.75;">
+        SnapGrade · Quiz Grade Management System
+      </p>
+    </aside>
+  </main>
+
+  <script src="../JS/auth.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Note și Export CSV — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+</head>
+<body data-page="grades">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count">3</span>
+        </a>
+        <a href="grades.html" class="active">Note &amp; Export CSV</a>
+        <a href="student_portal.html">Portal Student</a>
+        <a href="assistant.html">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1>Note, Statistici &amp; Export CSV</h1>
+          <p class="page-subtitle">Scara universitară 1–10, filtrare live pe studenți și export direct pentru catalog.</p>
+        </div>
+        <button type="button" id="export-csv-btn" class="btn btn-gold">⬇ Exportă catalog CSV</button>
+      </section>
+
+      <section class="card">
+        <h2 class="card-title">Distribuția notelor (scara 1–10)</h2>
+        <p class="card-desc" id="grades-summary-text"></p>
+        <div id="dist-grid" class="dist-grid"></div>
+      </section>
+
+      <section class="card">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+          <div style="flex:1;min-width:220px;">
+            <label for="grades-filter" class="sr-only">Caută student, grupă sau cod QR</label>
+            <input type="text" id="grades-filter" placeholder="Caută după nume student, grupă sau cod QR...">
+          </div>
+          <div style="width:220px;">
+            <label for="grades-status-filter" class="sr-only">Filtrează după status</label>
+            <select id="grades-status-filter">
+              <option value="all">Toate statusurile</option>
+              <option value="evaluat">Evaluat</option>
+              <option value="necesita_verificare">Necesită verificare</option>
+              <option value="respins">Respins</option>
+            </select>
+          </div>
+        </div>
+        <p id="filter-status-text" style="font-size:.84rem;color:var(--text-muted);margin-bottom:10px;"></p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Grupă</th>
+                <th>Cod QR</th>
+                <th>Variantă</th>
+                <th>Încredere</th>
+                <th>Status</th>
+                <th>Nota (1–10)</th>
+              </tr>
+            </thead>
+            <tbody id="grades-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/mock-store.js"></script>
+  <script src="../JS/ui.js"></script>
+</body>
+</html>
