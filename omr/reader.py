@@ -30,12 +30,18 @@ CANON_W = round(L.PAGE_W_MM * PX_PER_MM)
 CANON_H = round(L.PAGE_H_MM * PX_PER_MM)
 SCAN_DPI = 200
 
-MIN_MARKERS = 3
+MIN_MARKERS = 2               # 3+ -> homography; 2 -> similarity (a flatbed scan cut at a corner)
 BLANK_SHEET_MAX_FILL = 0.25   # no bubble darker than this: nothing was marked
 THRESHOLD_MIN, THRESHOLD_MAX = 0.18, 0.6
 MIN_SPREAD = 0.08             # floor for the distances confidence is measured against
 SEARCH_MM = 0.8               # how far a bubble may sit from its nominal place
 INNER_RADIUS = 0.6            # share of the bubble radius that is measured; skips the ring
+# Ink just outside a bubble: a circled answer, a tick or a cross spilling over. Measured in a
+# ring from HALO_IN to HALO_OUT bubble radii, which stays clear of the neighbouring bubbles.
+HALO_IN, HALO_OUT = 1.2, 1.55
+HALO_INK = 0.25               # darkness that counts as ink in the halo
+HALO_MIN = 0.10               # share of the halo that is ink before it is a mark
+MIN_RING_RESPONSE = 0.12      # median printed-ring darkness at the bubbles; below: misaligned
 
 
 class RejectedPage(Exception):
@@ -53,10 +59,11 @@ class Registered:
 class QuestionReading:
     question: int
     fills: list[float]
-    status: str                  # "ok" | "blank" | "multiple"
+    status: str                  # "ok" | "blank" | "multiple" | "unclear"
     answer: int | None
     confidence: float
     needs_review: bool
+    halo: list[float] = field(default_factory=list)  # ink share around each bubble
 
 
 @dataclass
@@ -101,8 +108,16 @@ def register(gray: np.ndarray) -> Registered:
 
     src = np.concatenate([found[i] for i in sorted(found)]).astype(np.float32)
     dst = np.concatenate([_to_px(L.marker_corners_mm(i)) for i in sorted(found)])
-    homography, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4.0)
-    if homography is None or int(inliers.sum()) < 4 * MIN_MARKERS - 2:
+    if len(found) >= 3:
+        homography, inliers = cv2.findHomography(src, dst, cv2.RANSAC, 4.0)
+        ok = homography is not None and int(inliers.sum()) >= 4 * len(found) - 2
+    else:
+        # Two markers (a sheet scanned skewed, a corner cut off): rotation + scale + shift only.
+        # Good for a flatbed; a phone photo is checked by the printed-ring test in measure_fills.
+        affine, inliers = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=4.0)
+        ok = affine is not None and int(inliers.sum()) >= 7
+        homography = np.vstack([affine, [0, 0, 1]]) if affine is not None else None
+    if not ok:
         raise RejectedPage("repere inconsistente: foaia nu poate fi aliniată")
 
     canon = cv2.warpPerspective(gray, homography, (CANON_W, CANON_H), flags=cv2.INTER_LINEAR, borderValue=255)
@@ -115,8 +130,13 @@ def _decode_one(img: np.ndarray) -> str | None:
             text = symbol.data.decode("utf-8", "replace")
             if parse_qr_payload(text):
                 return text
-    text, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
-    return text or None
+    # The classic detector misses some clean codes outright (measured: ~1.5% of pages in the
+    # benchmark); the ArUco-based one reads them. Try both.
+    for detector in (cv2.QRCodeDetector(), cv2.QRCodeDetectorAruco()):
+        text, _, _ = detector.detectAndDecode(img)
+        if parse_qr_payload(text):
+            return text
+    return None
 
 
 def decode_qr(canon: np.ndarray) -> str | None:
@@ -163,26 +183,51 @@ def _ring_kernel(radius: float, width: float) -> np.ndarray:
     return k / k.sum()
 
 
-def measure_fills(canon: np.ndarray, num_questions: int, num_options: int) -> np.ndarray:
-    """Mean darkness inside each bubble, [question, option].
+def _annulus_kernel(r_in: float, r_out: float) -> np.ndarray:
+    r = int(np.ceil(r_out))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    d2 = xx * xx + yy * yy
+    k = ((d2 >= r_in * r_in) & (d2 <= r_out * r_out)).astype(np.float32)
+    return k / k.sum()
 
-    Each bubble is first re-centred on its printed ring within SEARCH_MM, so paper that is
-    slightly curved or a scan that is slightly off does not shift the measured disk.
+
+def measure(canon: np.ndarray, num_questions: int, num_options: int) -> tuple[np.ndarray, np.ndarray]:
+    """(fills, halos), each [question, option].
+
+    fill: mean darkness inside the bubble. halo: share of ink in a ring just outside it, where a
+    circled answer, a tick or a cross ends up. Each bubble is first re-centred on its printed
+    ring within SEARCH_MM, so slightly curved paper or a slightly-off scan does not shift it.
+    If the printed rings are not where the layout says, the alignment failed: the page is
+    rejected rather than read off the wrong places.
     """
     dark = darkness_map(canon)
     radius_px = L.BUBBLE_RADIUS_MM * PX_PER_MM
     ring = cv2.filter2D(dark, -1, _ring_kernel(radius_px, 2.0), borderType=cv2.BORDER_CONSTANT)
     disk = cv2.filter2D(dark, -1, _disk_kernel(radius_px * INNER_RADIUS), borderType=cv2.BORDER_CONSTANT)
+    ink = (dark > HALO_INK).astype(np.float32)
+    halo = cv2.filter2D(ink, -1, _annulus_kernel(radius_px * HALO_IN, radius_px * HALO_OUT),
+                        borderType=cv2.BORDER_CONSTANT)
     s = int(round(SEARCH_MM * PX_PER_MM))
 
     fills = np.zeros((num_questions, num_options), dtype=np.float32)
+    halos = np.zeros_like(fills)
+    rings = []
     for row in L.bubble_layout(num_questions, num_options):
         for b in row:
             cx, cy = int(round(b.x * PX_PER_MM)), int(round(b.y * PX_PER_MM))
             window = ring[cy - s:cy + s + 1, cx - s:cx + s + 1]
             dy, dx = np.unravel_index(int(np.argmax(window)), window.shape)
-            fills[b.question, b.option] = disk[cy - s + dy, cx - s + dx]
-    return fills
+            y, x = cy - s + dy, cx - s + dx
+            fills[b.question, b.option] = disk[y, x]
+            halos[b.question, b.option] = halo[y, x]
+            rings.append(window[dy, dx])
+    if float(np.median(rings)) < MIN_RING_RESPONSE:
+        raise RejectedPage("aliniere nesigură: bulele nu sunt unde ar trebui")
+    return fills, halos
+
+
+def measure_fills(canon: np.ndarray, num_questions: int, num_options: int) -> np.ndarray:
+    return measure(canon, num_questions, num_options)[0]
 
 
 def sheet_clusters(fills: np.ndarray) -> tuple[float, float, float]:
@@ -214,13 +259,16 @@ def sheet_threshold(fills: np.ndarray) -> float:
     return sheet_clusters(fills)[0]
 
 
-def decide(fills: np.ndarray, review_threshold: float = 0.5) -> SheetReading:
+def decide(fills: np.ndarray, review_threshold: float = 0.5, halos: np.ndarray | None = None) -> SheetReading:
     """Per question: the marked option, or blank, or multiple, with a confidence in 0..1.
 
     Confidence is how far the decision is from the threshold, measured as a share of the
     distance to this sheet's own marked level (for a mark) or empty level (for the rest):
     1 means "looks exactly like the other marks / empty bubbles on this sheet". A faint
     second mark (an erasure) or a mark barely over the cut scores low and goes to review.
+
+    Ink around a bubble that is not the chosen one (a circled option, a tick next to it) makes
+    the question "unclear": it goes to review instead of being read as blank or as another answer.
     """
     if float(fills.max()) < BLANK_SHEET_MAX_FILL:
         raise RejectedPage("foaie goală: nicio bulă completată")
@@ -242,6 +290,9 @@ def decide(fills: np.ndarray, review_threshold: float = 0.5) -> SheetReading:
         else:
             status, answer = "multiple", None
             confidence = 0.0
+        halo_row = halos[q].tolist() if halos is not None else [0.0] * len(row)
+        if status != "multiple" and any(h >= HALO_MIN for o, h in enumerate(halo_row) if o != answer):
+            status, confidence = "unclear", 0.0
         confidence = float(np.clip(confidence, 0.0, 1.0))
         reading.questions.append(QuestionReading(
             question=q,
@@ -249,13 +300,15 @@ def decide(fills: np.ndarray, review_threshold: float = 0.5) -> SheetReading:
             status=status,
             answer=answer,
             confidence=round(confidence, 3),
-            needs_review=status == "multiple" or confidence < review_threshold,
+            needs_review=status in ("multiple", "unclear") or confidence < review_threshold,
+            halo=[round(float(h), 3) for h in halo_row],
         ))
     return reading
 
 
 def score(canon: np.ndarray, num_questions: int, num_options: int, review_threshold: float = 0.5) -> SheetReading:
-    return decide(measure_fills(canon, num_questions, num_options), review_threshold)
+    fills, halos = measure(canon, num_questions, num_options)
+    return decide(fills, review_threshold, halos)
 
 
 def crop_question(canon: np.ndarray, num_questions: int, num_options: int, question: int) -> np.ndarray:

@@ -76,11 +76,30 @@ def test_half_erased_mark_goes_to_review(sheets):
     assert reading.questions[9].needs_review
 
 
-def test_two_markers_missing_is_rejected(sheets):
-    scan = fake_scan(sheets, Q, O, [[0] * Q] * 2, dpi=150, degrade_with=Degrade(cover_markers=(0, 2)))
-    page = next(reader.pdf_pages(scan, dpi=150))
+def test_two_markers_are_enough_three_missing_is_rejected(sheets, answers):
+    scan = fake_scan(sheets, Q, O, answers, dpi=150, degrade_with=Degrade(cover_markers=(0, 2)))
+    (reg, reading), _ = read_all(scan)
+    assert reg.markers_found == 2 and [q.answer for q in reading.questions] == answers[0]
+    scan = fake_scan(sheets, Q, O, answers, dpi=150, degrade_with=Degrade(cover_markers=(0, 1, 2)))
     with pytest.raises(reader.RejectedPage, match="repere lipsă"):
-        reader.register(page)
+        reader.register(next(reader.pdf_pages(scan, dpi=150)))
+
+
+def test_circled_bubble_goes_to_review_not_blank(sheets):
+    import cv2
+    from omr import layout as LL
+    from omr.simulate import images_to_pdf
+    pages = list(reader.pdf_pages(fake_scan(sheets, Q, O, [[0] * Q] * 2, dpi=150), dpi=150))
+    b = LL.bubble_layout(Q, O)[Q - 1][3]  # last question: circle option D instead of filling A
+    px = lambda v: int(round(v * 150 / 25.4))
+    # Erase the filled A first, then draw a ring around D.
+    a = LL.bubble_layout(Q, O)[Q - 1][0]
+    cv2.circle(pages[0], (px(a.x), px(a.y)), px(LL.BUBBLE_RADIUS_MM * 0.97), 255, -1)
+    cv2.circle(pages[0], (px(a.x), px(a.y)), px(LL.BUBBLE_RADIUS_MM), 0, 1)
+    cv2.ellipse(pages[0], (px(b.x), px(b.y)), (px(3.2), px(2.9)), 0, 0, 340, 30, 2)
+    (_, reading), _ = read_all(images_to_pdf(pages, 150))
+    q = reading.questions[Q - 1]
+    assert q.status == "unclear" and q.needs_review
 
 
 def test_blank_sheet_is_rejected(sheets):
