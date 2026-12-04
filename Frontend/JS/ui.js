@@ -18,6 +18,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (page === "review") await initReviewQueuePage();
     if (page === "grades") await initGradesPage();
     if (page === "student") await initStudentPortalPage();
+    if (page === "sheet") await initSheetPage();
   } catch (err) {
     if (err.message !== "redirect" && err.message !== "Autentificare necesară") console.error(err);
   }
@@ -349,7 +350,7 @@ async function renderReviewQueue(quizId) {
           </div>
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <h2 style="font-size:1.1rem;color:var(--sg-navy);">${esc(item.student_name)}</h2>
+              <h2 style="font-size:1.1rem;color:var(--sg-navy);"><a href="lucrare.html?id=${item.result_id}" title="Vezi toată foaia">${esc(item.student_name)}</a></h2>
               <span class="badge ${item.confidence < 0.25 ? "badge-err" : "badge-warn"} mono">
                 Încredere OMR: ${Math.round(item.confidence * 100)}%
               </span>
@@ -479,7 +480,7 @@ async function initGradesPage() {
         : '<span class="badge badge-warn">Necesită verificare</span>';
       return `
         <tr>
-          <td><strong>${esc(s.student_name)}</strong><br><small class="mono" style="color:var(--text-muted);">${s.score} / ${s.max_score} p</small></td>
+          <td><a href="lucrare.html?id=${s.id}"><strong>${esc(s.student_name)}</strong></a><br><small class="mono" style="color:var(--text-muted);">${s.score} / ${s.max_score} p · <a href="lucrare.html?id=${s.id}">vezi foaia</a></small></td>
           <td>${esc(s.student_email)}</td>
           <td class="mono" style="font-size:.82rem;">${esc(s.sheet_code)}</td>
           <td class="mono">${esc(s.variant)}</td>
@@ -600,7 +601,7 @@ async function renderStudentResult(resultId) {
   const img = document.getElementById("student-sheet-img");
   const link = document.getElementById("student-sheet-link");
   img.src = `/api/results/${r.id}/image.png`;
-  link.href = img.src;
+  link.href = `lucrare.html?id=${r.id}`;
 
   document.getElementById("student-answers-tbody").innerHTML = r.answers.map((a, i) => {
     const expected = r.answer_key[i];
@@ -626,4 +627,127 @@ async function renderStudentResult(resultId) {
         <small style="color:var(--text-muted);">${fmtDate(c.created_at)}</small>
       </div>`).join("")
     : '<p style="font-size:.88rem;color:var(--text-muted);">Nu ai depus nicio contestație pentru această lucrare.</p>';
+}
+
+/* =========================================================
+   5. LUCRARE (foaia unui student, cu raspunsurile desenate peste)
+   ========================================================= */
+const SHEET_COLORS = { correct: "#16a34a", wrong: "#dc2626", review: "#d97706" };
+
+async function initSheetPage() {
+  const user = await currentUser();
+  const resultId = Number(new URLSearchParams(location.search).get("id"));
+  const back = document.getElementById("back-link");
+  if (user.role === "student") {
+    back.href = "student_portal.html";
+    back.textContent = "← Înapoi la portal";
+  }
+  if (!resultId) {
+    document.getElementById("sheet-title").textContent = "Lucrare inexistentă";
+    return;
+  }
+  await renderSheet(resultId);
+}
+
+function answerState(a, key) {
+  const reviewed = a.reviewed_by !== null && a.reviewed_by !== undefined;
+  if (a.needs_review) return { kind: "review", label: "În verificare", badge: "badge-warn" };
+  if (reviewed) return { kind: "review", label: a.correct ? "Corect (corectat de profesor)" : "Greșit (corectat de profesor)", badge: a.correct ? "badge-ok" : "badge-err" };
+  if (a.answer === null) return { kind: "wrong", label: "Fără răspuns", badge: "badge-err" };
+  return a.correct ? { kind: "correct", label: "Corect", badge: "badge-ok" } : { kind: "wrong", label: "Greșit", badge: "badge-err" };
+}
+
+async function renderSheet(resultId) {
+  const [r, geo] = await Promise.all([API.get(`/results/${resultId}`), API.get(`/results/${resultId}/layout`)]);
+
+  document.getElementById("sheet-title").textContent = r.student_name;
+  document.getElementById("sheet-meta").innerHTML =
+    `${esc(r.quiz_title)} · Varianta <span class="mono">${esc(r.variant)}</span> · Cod foaie <span class="mono">${esc(r.sheet_code)}</span> · ${esc(r.student_email)}`;
+  const grade = document.getElementById("sheet-grade");
+  grade.textContent = r.grade.toFixed(2);
+  grade.style.color = r.grade >= 5 ? "var(--ok-text)" : "var(--err-text)";
+  document.getElementById("sheet-score").textContent = `${r.score} / ${r.max_score} puncte`;
+
+  const states = r.answers.map((a, i) => answerState(a, r.answer_key[i]));
+  const count = (f) => r.answers.filter(f).length;
+  document.getElementById("sheet-stats").innerHTML = [
+    `<span class="badge badge-ok">${count((a) => a.correct)} corecte</span>`,
+    `<span class="badge badge-err">${count((a) => !a.correct && a.answer !== null)} greșite</span>`,
+    `<span class="badge badge-neutral">${count((a) => a.answer === null)} fără răspuns</span>`,
+    `<span class="badge badge-warn">${count((a) => a.needs_review || (a.reviewed_by !== null && a.reviewed_by !== undefined))} verificate / de verificat</span>`,
+    `<span class="badge ${r.status === "graded" ? "badge-ok" : "badge-warn"}">${r.status === "graded" ? "Notată" : "În verificare"}</span>`,
+  ].join("");
+
+  const img = document.getElementById("sheet-img");
+  if (geo.has_image) img.src = `/api/results/${resultId}/image.png`;
+
+  // Overlay in millimetres: the aligned scan is exactly one A4 page.
+  const svg = document.getElementById("sheet-overlay");
+  svg.setAttribute("viewBox", `0 0 ${geo.page_w_mm} ${geo.page_h_mm}`);
+  const R = geo.bubble_radius_mm + 0.9;
+  svg.innerHTML = r.answers.map((a, i) => {
+    const key = r.answer_key[i];
+    const color = SHEET_COLORS[states[i].kind];
+    const parts = [];
+    if (a.needs_review) {  // the whole row is still waiting for the teacher
+      const first = geo.bubbles[i][0];
+      const last = geo.bubbles[i][geo.bubbles[i].length - 1];
+      parts.push(`<rect class="mark" x="${first.x - R - 0.6}" y="${first.y - R - 0.5}" width="${last.x - first.x + 2 * R + 1.2}" height="${2 * R + 1}" rx="1.5" fill="${SHEET_COLORS.review}" fill-opacity="0.10" stroke="${SHEET_COLORS.review}" stroke-width="0.6" stroke-dasharray="1.2 0.8"/>`);
+    }
+    if (a.answer !== null) {
+      const b = geo.bubbles[i][a.answer];
+      parts.push(`<circle class="mark" cx="${b.x}" cy="${b.y}" r="${R}" fill="${color}" fill-opacity="0.12" stroke="${color}" stroke-width="0.7"/>`);
+    }
+    if (a.answer !== key) {
+      const k = geo.bubbles[i][key];
+      parts.push(`<circle class="mark" cx="${k.x}" cy="${k.y}" r="${R}" fill="none" stroke="${SHEET_COLORS.correct}" stroke-width="0.5" stroke-dasharray="1 0.8"/>`);
+    }
+    const tip = `Întrebarea ${i + 1}: citit ${letter(a.detected)}, final ${letter(a.answer)}, barem ${letter(key)}, încredere ${Math.round(a.confidence * 100)}%`;
+    return `<g id="q-mark-${i}"><title>${esc(tip)}</title>${parts.join("")}</g>`;
+  }).join("");
+
+  const canEdit = geo.can_edit;
+  document.getElementById("override-head").style.display = canEdit ? "" : "none";
+  if (canEdit) document.getElementById("answers-desc").textContent =
+    "„Citit” este ce a detectat OMR-ul; „Final” este răspunsul care se notează. Poți corecta orice răspuns din ultima coloană; nota se recalculează imediat.";
+
+  const tbody = document.getElementById("answers-tbody");
+  tbody.innerHTML = r.answers.map((a, i) => {
+    const s = states[i];
+    const options = ['<option value="none">— gol —</option>']
+      .concat(Array.from({ length: r.num_options }, (_, o) => `<option value="${o}"${a.answer === o ? " selected" : ""}>${LETTERS[o]}</option>`));
+    if (a.answer === null) options[0] = '<option value="none" selected>— gol —</option>';
+    return `
+      <tr data-q="${i}">
+        <td class="mono">Q${i + 1}</td>
+        <td class="mono">${letter(a.detected)}</td>
+        <td class="mono"><strong>${letter(a.answer)}</strong></td>
+        <td class="mono">${letter(r.answer_key[i])}</td>
+        <td class="mono">${Math.round(a.confidence * 100)}%</td>
+        <td><span class="badge ${s.badge}">${s.label}</span></td>
+        ${canEdit ? `<td><select class="override" data-q="${i}" aria-label="Corectează întrebarea ${i + 1}">${options.join("")}</select></td>` : ""}
+      </tr>`;
+  }).join("");
+
+  tbody.querySelectorAll("tr").forEach((tr) => {
+    const g = () => document.getElementById(`q-mark-${tr.dataset.q}`);
+    tr.addEventListener("mouseenter", () => { tr.classList.add("hl"); g()?.classList.add("hl"); });
+    tr.addEventListener("mouseleave", () => { tr.classList.remove("hl"); g()?.classList.remove("hl"); });
+  });
+
+  tbody.querySelectorAll("select.override").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const question = Number(sel.dataset.q);
+      const answer = sel.value === "none" ? null : Number(sel.value);
+      const alertBox = document.getElementById("sheet-alert");
+      try {
+        await API.post(`/results/${resultId}/review`, { question, answer });
+        showAlert(alertBox, `Întrebarea ${question + 1} a fost setată la ${letter(answer)}. Nota a fost recalculată.`, true);
+        await renderSheet(resultId);
+        await initNav();
+      } catch (err) {
+        showAlert(alertBox, err.message, false);
+      }
+    });
+  });
 }

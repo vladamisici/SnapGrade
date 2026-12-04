@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lucrare scanată — SnapGrade</title>
+  <link rel="stylesheet" href="../CSS/style.css">
+  <style>
+    .sheet-stage { position: relative; width: 100%; aspect-ratio: 210 / 297; background: #fff;
+                   border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+    .sheet-stage img, .sheet-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .sheet-stage svg .mark { transition: stroke-width .15s; }
+    .sheet-stage svg g.hl .mark { stroke-width: 1.3; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .82rem; color: var(--text-muted); margin-top: 10px; }
+    .legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%;
+                           margin-right: 6px; vertical-align: -1px; border: 2px solid var(--c); }
+    .legend .key::before { border-style: dashed; }
+    #answers-tbody tr { cursor: default; }
+    #answers-tbody tr.hl { background: var(--bg-subtle); }
+    .stat-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .override { padding: 4px 6px; font-size: .82rem; width: auto; }
+  </style>
+</head>
+<body data-page="sheet">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="dashboard.html" class="logo-link">
+        <img src="../MEDIA/logo-snapgrade.svg" alt="Logo SnapGrade" class="logo-img">
+        <span>SnapGrade</span>
+      </a>
+
+      <button id="nav-toggle" class="nav-toggle" aria-label="Deschide meniul" aria-expanded="false">☰</button>
+
+      <nav id="main-nav" class="main-nav" aria-label="Navigare principală">
+        <a href="dashboard.html">Dashboard &amp; Upload PDF</a>
+        <a href="review_queue.html">
+          Coadă verificare <span id="nav-review-badge" class="nav-pill-count" style="display:none;">0</span>
+        </a>
+        <a href="grades.html" class="active">Note &amp; Export CSV</a>
+        <a href="student_portal.html">Portal Student</a>
+        <a href="assistant.html" style="display:none;">Asistent</a>
+        <a href="login.html">Ieșire</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="container">
+      <section class="page-header">
+        <div>
+          <h1 id="sheet-title">Lucrare scanată</h1>
+          <p class="page-subtitle" id="sheet-meta">Ce a citit SnapGrade pe foaia studentului, întrebare cu întrebare.</p>
+          <div class="stat-row" id="sheet-stats"></div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:.78rem;color:var(--text-muted);text-transform:uppercase;">Nota</div>
+          <div class="mono" id="sheet-grade" style="font-size:2.1rem;font-weight:800;">—</div>
+          <div class="mono" id="sheet-score" style="font-size:.86rem;color:var(--text-muted);"></div>
+          <a id="back-link" href="grades.html" class="btn btn-outline" style="margin-top:8px;">← Înapoi la note</a>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2 class="card-title">Foaia scanată, cu răspunsurile citite</h2>
+          <p class="card-desc">Foaia este aliniată după reperele din colțuri; cercurile colorate arată ce a citit sistemul. Treci cu mouse-ul peste o întrebare din tabel ca s-o găsești pe foaie.</p>
+          <div class="sheet-stage" id="sheet-stage">
+            <img id="sheet-img" alt="Foaia de răspuns scanată și aliniată">
+            <svg id="sheet-overlay" viewBox="0 0 210 297" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <div class="legend">
+            <span style="--c:#16a34a">corect</span>
+            <span style="--c:#dc2626">greșit</span>
+            <span style="--c:#d97706">corectat de profesor / în verificare</span>
+            <span class="key" style="--c:#16a34a">răspunsul din barem (când studentul a greșit)</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-title">Răspuns cu răspuns</h2>
+          <p class="card-desc" id="answers-desc">„Citit” este ce a detectat OMR-ul; „Final” este răspunsul care se notează.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Citit</th>
+                  <th>Final</th>
+                  <th>Barem</th>
+                  <th>Încredere</th>
+                  <th>Rezultat</th>
+                  <th id="override-head" style="display:none;">Corectează</th>
+                </tr>
+              </thead>
+              <tbody id="answers-tbody"></tbody>
+            </table>
+          </div>
+          <div id="sheet-alert" class="alert-box" role="alert"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 <strong>SnapGrade</strong> — Quiz Grade Management System</p>
+      <p>Evaluare automată OMR pentru teste grilă · Scara 1–10</p>
+    </div>
+  </footer>
+  <script src="../JS/api.js"></script>
+  <script src="../JS/ui.js"></script>
+</body>
+</html>

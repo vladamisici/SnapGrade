@@ -162,3 +162,18 @@ def test_dashboard_and_frontend(client):
     assert root.status_code in (302, 307) and root.headers["location"].endswith("login.html")
     page = client.get("/app/HTML/dashboard.html")
     assert page.status_code == 200 and "api.js" in page.text
+
+
+def test_result_layout_lines_up_with_answers(client):
+    prof, course, quiz = setup_quiz(client)
+    sheets = client.post(f"/api/quizzes/{quiz['id']}/sheets", headers=prof, json={"mode": "round_robin"}).json()
+    pdf = client.get(f"/api/quizzes/{quiz['id']}/sheets.pdf", headers=prof).content
+    scan = fake_scan(pdf, Q, O, [letters_to_idx(KEY_A), letters_to_idx(KEY_B), letters_to_idx(KEY_A)], dpi=150)
+    client.post(f"/api/quizzes/{quiz['id']}/scans", headers=prof, files={"file": ("s.pdf", scan, "application/pdf")})
+    rid = client.get(f"/api/quizzes/{quiz['id']}/results", headers=prof).json()[0]["id"]
+    geo = client.get(f"/api/results/{rid}/layout", headers=prof).json()
+    assert geo["page_w_mm"] == 210 and len(geo["bubbles"]) == Q and len(geo["bubbles"][0]) == O
+    assert geo["can_edit"] is True and geo["has_image"] is True
+    detail = client.get(f"/api/results/{rid}", headers=prof).json()
+    assert all("reviewed_by" in a for a in detail["answers"])
+    assert client.get("/app/HTML/lucrare.html").status_code == 200

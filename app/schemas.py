@@ -179,6 +179,7 @@ class AnswerOut(BaseModel):
     needs_review: bool
     correct: bool
     fills: list[float]
+    reviewed_by: int | None = None
 
 
 class ResultOut(BaseModel):

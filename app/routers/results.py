@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from omr import reader
+from omr import layout, reader
 from omr.layout import OPTION_LETTERS
 
 from ..db import get_db
@@ -31,7 +31,7 @@ def _out(result: Result, detail: bool = False) -> ResultOut:
                     avg_confidence=round(sum(confidences) / len(confidences), 3), score=result.score,
                     max_score=result.max_score, grade=result.grade, status=result.status)
     if detail:
-        out.answers = [AnswerOut(**{k: a[k] for k in AnswerOut.model_fields}) for a in result.answers]
+        out.answers = [AnswerOut(**{k: a[k] for k in AnswerOut.model_fields if k in a}) for a in result.answers]
         out.answer_key = list(sheet.variant.answer_key)
     return out
 
@@ -79,6 +79,26 @@ def _page_of(db: Session, result: Result) -> ScanPage:
 def result_image(result_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     result, _ = get_result_for(db, result_id, user)
     return png_response(load_page_image(_page_of(db, result)))
+
+
+@router.get("/results/{result_id}/layout")
+def result_layout(result_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Where every bubble is on the aligned scan, in mm, so a page can draw over image.png.
+
+    image.png is the whole page warped to A4 (page_w_mm x page_h_mm), so an SVG with
+    viewBox="0 0 page_w_mm page_h_mm" laid over it lines up with the bubbles.
+    """
+    result, is_staff = get_result_for(db, result_id, user)
+    quiz = result.sheet.quiz
+    grid = layout.bubble_layout(quiz.num_questions, quiz.num_options)
+    return {
+        "page_w_mm": layout.PAGE_W_MM,
+        "page_h_mm": layout.PAGE_H_MM,
+        "bubble_radius_mm": layout.BUBBLE_RADIUS_MM,
+        "bubbles": [[{"x": round(b.x, 2), "y": round(b.y, 2)} for b in row] for row in grid],
+        "has_image": bool(result.scan_page_id),
+        "can_edit": is_staff,
+    }
 
 
 @router.get("/results/{result_id}/questions/{question}/crop.png")
