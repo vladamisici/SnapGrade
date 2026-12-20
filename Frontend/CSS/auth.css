@@ -1,0 +1,96 @@
+/* Pagini Autentificare & Înregistrare SnapGrade */
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(135deg, #e2e8f0 0%, #f4f6fa 100%);
+}
+
+.auth-card {
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  width: 100%;
+  max-width: 940px;
+  background: #ffffff;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(11, 37, 69, 0.14);
+  border: 1px solid #e2e8f0;
+}
+
+.auth-form-pane {
+  padding: 42px 38px;
+}
+
+.auth-info-pane {
+  background: linear-gradient(160deg, #0b2545 0%, #133c75 100%);
+  color: #ffffff;
+  padding: 42px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.auth-info-pane h2 {
+  font-size: 1.5rem;
+  margin-bottom: 12px;
+}
+
+.auth-feature-list {
+  list-style: none;
+  margin: 22px 0;
+  display: grid;
+  gap: 12px;
+  font-size: 0.92rem;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.auth-feature-list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.role-switch {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.role-chip {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+
+.role-chip.active {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.register-card {
+  max-width: 680px;
+  width: 100%;
+  margin: 0;
+}
+
+@media (max-width: 860px) {
+  .auth-card {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-form-pane,
+  .auth-info-pane {
+    padding: 28px 22px;
+  }
+}
